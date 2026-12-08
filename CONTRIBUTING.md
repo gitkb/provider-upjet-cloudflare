@@ -39,7 +39,8 @@ current internal PR commit, post:
 /test-examples="examples/cluster/zone,examples/cluster/dns" sha=<full 40-character PR head SHA>
 ```
 
-Select YAML files or directories under `examples/` or `examples-generated/`. The
+Select YAML files or directories under `examples/` or `examples-generated/`.
+Your selector order is preserved; files within each directory are sorted. The
 full SHA is mandatory and must match the current PR head. If the PR changes,
 review the new commit and post a new command with its SHA. The workflow tests
 only the approved commit even if the branch moves while the job is queued.
