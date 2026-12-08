@@ -45,7 +45,9 @@ full SHA is mandatory and must match the current PR head. If the PR changes,
 review the new commit and post a new command with its SHA. The workflow tests
 only the approved commit even if the branch moves while the job is queued.
 Approved executions run one at a time across the repository because they share
-cloud resources and cleanup. A new request does not cancel a running test.
+cloud resources and cleanup. Up to 100 admitted requests can wait in the queue;
+a new request does not cancel a running test. Status contexts include the run
+ID and attempt so separate approvals or retries cannot overwrite each other.
 Forks must first go through the normal reviewed integration process before a
 maintainer runs privileged E2E tests on an internal branch.
 

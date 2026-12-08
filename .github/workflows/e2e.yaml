@@ -64,7 +64,8 @@ jobs:
           script: |
             const {report} = require('./.github/scripts/e2e-policy.cjs');
             await report({github, context, headSha: process.env.APPROVED_SHA,
-              statusContext: process.env.STATUS_CONTEXT, state: 'pending'});
+              statusContext: process.env.STATUS_CONTEXT, state: 'pending',
+              runAttempt: process.env.GITHUB_RUN_ATTEMPT});
 
   uptest:
     needs: [authorize, pending]
@@ -76,6 +77,7 @@ jobs:
     concurrency:
       group: privileged-e2e-${{ github.repository }}
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
     steps:
@@ -154,4 +156,5 @@ jobs:
             const state = process.env.EXECUTION_RESULT === 'success' ? 'success' :
               process.env.EXECUTION_RESULT === 'failure' ? 'failure' : 'error';
             await report({github, context, headSha: process.env.APPROVED_SHA,
-              statusContext: process.env.STATUS_CONTEXT, state});
+              statusContext: process.env.STATUS_CONTEXT, state,
+              runAttempt: process.env.GITHUB_RUN_ATTEMPT});
