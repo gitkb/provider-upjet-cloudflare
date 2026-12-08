@@ -60,3 +60,17 @@ authorization regression tests locally:
 ```sh
 node --test .github/scripts/e2e-policy.test.cjs
 ```
+
+## Secret scanning
+
+The `secrets` workflow scans all reachable Git history with a checksum-pinned
+upstream Gitleaks CLI on a standard GitHub-hosted Ubuntu runner. It needs only
+read access to this repository, so fork PRs do not need App credentials or a
+private scanner module. Scan output is fully redacted, and shallow checkouts
+are rejected.
+
+Before scanning the repository, CI verifies that the same scanner detects a
+synthetic credential that was committed and then deleted from a tiny fixture.
+`.gitleaksignore` contains exact fingerprints for historical Go resource-kind
+identifiers that matched the Cloudflare-key rule; it does not ignore their
+whole files or disable that rule for new findings.
