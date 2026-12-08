@@ -64,8 +64,7 @@ jobs:
           script: |
             const {report} = require('./.github/scripts/e2e-policy.cjs');
             await report({github, context, headSha: process.env.APPROVED_SHA,
-              statusContext: process.env.STATUS_CONTEXT, state: 'pending',
-              runAttempt: process.env.GITHUB_RUN_ATTEMPT});
+              statusContext: process.env.STATUS_CONTEXT, state: 'pending'});
 
   uptest:
     needs: [authorize, pending]
@@ -156,5 +155,4 @@ jobs:
             const state = process.env.EXECUTION_RESULT === 'success' ? 'success' :
               process.env.EXECUTION_RESULT === 'failure' ? 'failure' : 'error';
             await report({github, context, headSha: process.env.APPROVED_SHA,
-              statusContext: process.env.STATUS_CONTEXT, state,
-              runAttempt: process.env.GITHUB_RUN_ATTEMPT});
+              statusContext: process.env.STATUS_CONTEXT, state});
