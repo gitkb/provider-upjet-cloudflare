@@ -79,7 +79,10 @@ private scanner module. Scan output is fully redacted, and shallow checkouts
 are rejected.
 
 Before scanning the repository, CI verifies that the same scanner detects a
-synthetic credential that was committed and then deleted from a tiny fixture.
+synthetic credential that was committed and then deleted, plus one introduced
+only while resolving a merge conflict and subsequently deleted. Clean ordinary
+and merge histories must pass. Merge patches are explicitly included with
+`--log-opts='--all -m'`.
 `.gitleaksignore` contains exact fingerprints for historical Go resource-kind
 identifiers that matched the Cloudflare-key rule; it does not ignore their
 whole files or disable that rule for new findings.
