@@ -28,34 +28,42 @@ make build
 
 This project adheres to the [Apache 2.0 License](LICENSE).
 
-## Maintainer E2E approval
+## Privileged E2E availability
 
-Fork pull requests use the ordinary CI checks without privileged E2E credentials.
-The `/test-examples` command only accepts open PRs whose head branch is in this
-repository and a commenter with write or admin permission. After reviewing the
-current internal PR commit, post:
+**Privileged E2E execution is intentionally unavailable while this repository is
+public.** Ordinary pull-request CI remains available without E2E credentials.
+`/test-examples` requests fail with a private-executor-required message, even for
+same-repository branches and maintainer comments. Public workflow concurrency
+groups are scheduling controls and cannot isolate privileged jobs from fork
+workflows. A separately reviewed private executor is required before restoring
+public-repository maintainer E2E testing.
+
+The retained private-only path verifies the repository's live API identity,
+`private: true`, and `visibility: private`; missing or inconsistent privacy is
+denied. Its downstream status and execution jobs also require a private event
+and a validated private admission output, so old admission outputs cannot opt a
+public repository into execution.
+
+For an approved private executor, a commenter with write or admin permission
+must review an open internal PR and name its exact current head:
 
 ```text
 /test-examples="examples/cluster/zone,examples/cluster/dns" sha=<full 40-character PR head SHA>
 ```
 
-Select YAML files or directories under `examples/` or `examples-generated/`.
-Your selector order is preserved; files within each directory are sorted. The
-full SHA is mandatory and must match the current PR head. If the PR changes,
-review the new commit and post a new command with its SHA. The workflow tests
-only the approved commit even if the branch moves while the job is queued.
-Approved executions run one at a time across the repository because they share
-cloud resources and cleanup. Up to 100 admitted requests can wait in the queue;
-a new request does not cancel a running test. Status contexts include the logical
-workflow run ID so separate approvals cannot overwrite each other. Retries
-finish the original run's pending status instead of creating an orphaned check.
-Forks must first go through the normal reviewed integration process before a
-maintainer runs privileged E2E tests on an internal branch.
+Selectors must be files or directories under `examples/` or `examples-generated/`.
+Selector order is preserved; files within a directory are sorted. Forks and
+changed PR heads are denied. Execution checks out only the approved SHA, with a
+read-only repository token and no persisted Git credentials.
 
-The authorization and status-reporting jobs use policy code from the trusted
-workflow commit. The job executing the approved PR code has a read-only
-repository token and does not retain Git checkout credentials. To run the
-authorization regression tests locally:
+The private execution path serializes cloud operations and retains the base
+360-minute overall job budget for testing and cleanup. Trusted status jobs
+serialize their ownership checks and publish one status per SHA and ordered
+selection. A newer workflow run supersedes older approvals; late older reports
+cannot replace its result, and a result-only retry finishes the existing status.
+These controls do not enable public-repository privileged execution.
+
+Run the policy regression tests locally with:
 
 ```sh
 node --test .github/scripts/e2e-policy.test.cjs

@@ -24,6 +24,7 @@ jobs:
       pull-requests: read
     outputs:
       allowed: ${{ steps.policy.outputs.allowed }}
+      private_repository: ${{ steps.policy.outputs.private_repository }}
       head_sha: ${{ steps.policy.outputs.head_sha }}
       example_list: ${{ steps.policy.outputs.example_list }}
       status_context: ${{ steps.policy.outputs.status_context }}
@@ -44,9 +45,18 @@ jobs:
 
   pending:
     needs: authorize
-    if: needs.authorize.outputs.allowed == 'true'
+    if: >-
+      github.event.repository.private == true &&
+      needs.authorize.outputs.private_repository == 'true' &&
+      needs.authorize.outputs.allowed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Serialize ownership reads and writes for this exact SHA/selection. Public
+    # repositories are rejected before these jobs; this is private scheduling.
+    concurrency:
+      group: privileged-e2e-status-${{ github.repository }}-${{ needs.authorize.outputs.head_sha }}-${{ needs.authorize.outputs.status_context }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       statuses: write
@@ -63,14 +73,20 @@ jobs:
         with:
           script: |
             const {report} = require('./.github/scripts/e2e-policy.cjs');
-            await report({github, context, headSha: process.env.APPROVED_SHA,
+            const outcome = await report({github, context, headSha: process.env.APPROVED_SHA,
               statusContext: process.env.STATUS_CONTEXT, state: 'pending'});
+            core.info(outcome.published ? 'E2E status updated.' :
+              `Retained status owned by newer workflow run ${outcome.owner}.`);
 
   uptest:
     needs: [authorize, pending]
-    if: needs.authorize.outputs.allowed == 'true'
+    if: >-
+      github.event.repository.private == true &&
+      needs.authorize.outputs.private_repository == 'true' &&
+      needs.authorize.outputs.allowed == 'true'
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
-    timeout-minutes: 60
+    # Retain the base job deadline so tests and cloud cleanup share its original budget.
+    timeout-minutes: 360
     # These tests share cloud credentials, resource names and cleanup. Only
     # admitted executions join this queue; unrelated comments cannot interfere.
     concurrency:
@@ -131,9 +147,19 @@ jobs:
 
   result:
     needs: [authorize, pending, uptest]
-    if: always() && needs.authorize.result == 'success' && needs.authorize.outputs.allowed == 'true'
+    if: >-
+      always() && github.event.repository.private == true &&
+      needs.authorize.result == 'success' &&
+      needs.authorize.outputs.private_repository == 'true' &&
+      needs.authorize.outputs.allowed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Serialize ownership reads and writes for this exact SHA/selection. Public
+    # repositories are rejected before these jobs; this is private scheduling.
+    concurrency:
+      group: privileged-e2e-status-${{ github.repository }}-${{ needs.authorize.outputs.head_sha }}-${{ needs.authorize.outputs.status_context }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       statuses: write
@@ -154,5 +180,7 @@ jobs:
             const {report} = require('./.github/scripts/e2e-policy.cjs');
             const state = process.env.EXECUTION_RESULT === 'success' ? 'success' :
               process.env.EXECUTION_RESULT === 'failure' ? 'failure' : 'error';
-            await report({github, context, headSha: process.env.APPROVED_SHA,
+            const outcome = await report({github, context, headSha: process.env.APPROVED_SHA,
               statusContext: process.env.STATUS_CONTEXT, state});
+            core.info(outcome.published ? 'E2E status updated.' :
+              `Retained status owned by newer workflow run ${outcome.owner}.`);
