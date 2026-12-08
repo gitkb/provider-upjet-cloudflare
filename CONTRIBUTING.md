@@ -36,7 +36,8 @@ public.** Ordinary pull-request CI remains available without E2E credentials.
 same-repository branches and maintainer comments. Public workflow concurrency
 groups are scheduling controls and cannot isolate privileged jobs from fork
 workflows. A separately reviewed private executor is required before restoring
-public-repository maintainer E2E testing.
+public-repository maintainer E2E testing. That executor must accept only trusted
+workflows and use separately controlled credentials.
 
 The retained private-only path verifies the repository's live API identity,
 `private: true`, and `visibility: private`; missing or inconsistent privacy is

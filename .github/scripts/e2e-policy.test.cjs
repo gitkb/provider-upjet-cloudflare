@@ -287,3 +287,36 @@ test('workflow isolates trusted policy/reporting code from PR execution', () => 
   assert.match(execution, /timeout-minutes: 360/);
   assert.doesNotMatch(workflow, /echo "\$\{\{ secrets\./);
 });
+
+
+test('the actual result job reports skipped and cancelled execution as incomplete', async () => {
+  const workflow = readFileSync(new URL('../workflows/e2e.yaml', `file://${__filename}`), 'utf8');
+  const resultJob = workflow.split('  result:\n')[1];
+  assert.ok(resultJob, 'trusted result job must exist');
+  const block = resultJob.split('          script: |\n')[1];
+  assert.ok(block, 'trusted result GitHubScript must exist');
+  const script = block.trimEnd().split('\n').map(line => line.slice(12)).join('\n');
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+  const run = new AsyncFunction('require', 'github', 'context', 'core', 'process', script);
+  for (const [executionResult, expected] of [
+    ['success', 'success'], ['failure', 'failure'], ['cancelled', 'error'], ['skipped', 'error'],
+  ]) {
+    const reports = [];
+    const statusContext = 'Uptest-0123456789abcdef';
+    const env = {
+      APPROVED_SHA: approvedSha, E2E_HEAD_SHA: approvedSha,
+      STATUS_CONTEXT: statusContext, E2E_STATUS_CONTEXT: statusContext,
+      EXECUTION_RESULT: executionResult, E2E_RESULT: executionResult,
+      PENDING_RESULT: 'failure', E2E_PENDING_RESULT: 'failure',
+    };
+    const mockRequire = path => {
+      assert.equal(path, './.github/scripts/e2e-policy.cjs');
+      return {report: async args => {reports.push(args); return {published: true, owner: 17};}};
+    };
+    await run(mockRequire, {}, {}, {info: () => {}}, {env});
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0].headSha, approvedSha);
+    assert.equal(reports[0].statusContext, statusContext);
+    assert.equal(reports[0].state, expected, executionResult);
+  }
+});
