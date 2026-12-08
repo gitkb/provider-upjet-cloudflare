@@ -8,11 +8,6 @@ on:
   issue_comment:
     types: [created]
 
-concurrency:
-  # An unrelated comment must not cancel a maintainer's approved execution.
-  group: ${{ github.workflow }}-${{ github.event.comment.id }}
-  cancel-in-progress: true
-
 env:
   GO_VERSION: "1.26.8"
 
@@ -76,6 +71,11 @@ jobs:
     if: needs.authorize.outputs.allowed == 'true'
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 60
+    # These tests share cloud credentials, resource names and cleanup. Only
+    # admitted executions join this queue; unrelated comments cannot interfere.
+    concurrency:
+      group: privileged-e2e-${{ github.repository }}
+      cancel-in-progress: false
     permissions:
       contents: read
     steps:
