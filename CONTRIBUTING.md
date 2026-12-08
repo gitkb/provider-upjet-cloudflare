@@ -27,3 +27,30 @@ make build
 ## Code of Conduct
 
 This project adheres to the [Apache 2.0 License](LICENSE).
+
+## Maintainer E2E approval
+
+Fork pull requests use the ordinary CI checks without privileged E2E credentials.
+The `/test-examples` command only accepts open PRs whose head branch is in this
+repository and a commenter with write or admin permission. After reviewing the
+current internal PR commit, post:
+
+```text
+/test-examples="examples/cluster/zone,examples/cluster/dns" sha=<full 40-character PR head SHA>
+```
+
+Select YAML files or directories under `examples/` or `examples-generated/`. The
+full SHA is mandatory and must match the current PR head. If the PR changes,
+review the new commit and post a new command with its SHA. The workflow tests
+only the approved commit even if the branch moves while the job is queued.
+Forks must first go through the normal reviewed integration process before a
+maintainer runs privileged E2E tests on an internal branch.
+
+The authorization and status-reporting jobs use policy code from the trusted
+workflow commit. The job executing the approved PR code has a read-only
+repository token and does not retain Git checkout credentials. To run the
+authorization regression tests locally:
+
+```sh
+node --test .github/scripts/e2e-policy.test.cjs
+```

@@ -6,13 +6,11 @@ name: End to End Testing
 
 on:
   issue_comment:
-    types: [ created ]
+    types: [created]
 
 concurrency:
-  # issue_comment events don't carry a meaningful github.ref (it resolves to
-  # the default branch), so group by the PR/issue number instead to avoid
-  # cancelling e2e runs from unrelated PRs.
-  group: ${{ github.workflow }}-${{ github.event.issue.number }}
+  # An unrelated comment must not cancel a maintainer's approved execution.
+  group: ${{ github.workflow }}-${{ github.event.comment.id }}
   cancel-in-progress: true
 
 env:
@@ -20,202 +18,140 @@ env:
 
 permissions:
   contents: read
-  pull-requests: write  # status checks and comments
-  statuses: write
 
 jobs:
-  check-permissions:
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
+  authorize:
+    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/test-examples')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      permission: ${{ steps.check-permissions.outputs.permission }}
+      allowed: ${{ steps.policy.outputs.allowed }}
+      head_sha: ${{ steps.policy.outputs.head_sha }}
+      example_list: ${{ steps.policy.outputs.example_list }}
+      status_context: ${{ steps.policy.outputs.status_context }}
     steps:
-      - name: Get Commenter Permissions
-        id: check-permissions
-        env:
-          SECRET_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_EVENT_COMMENT_USER_LOGIN: ${{ github.event.comment.user.login }}
-          GH_REPOSITORY: ${{ github.repository }}
-          ENV_GO_VERSION: ${{ env.GO_VERSION }}
-        run: |
-          echo "Trigger keyword: '/test-examples'"
-          echo "Go version: ${ENV_GO_VERSION}"
-
-          REPO="${GH_REPOSITORY}"
-          COMMENTER="${GH_EVENT_COMMENT_USER_LOGIN}"
-
-          # Fetch the commenter's repo-level permission grant
-          GRANTED=$(curl -s -H "Authorization: Bearer ${SECRET_GITHUB_TOKEN}" \
-            -H "Accept: application/vnd.github.v3+json" \
-            "https://api.github.com/repos/$REPO/collaborators/$COMMENTER/permission" | jq -r .permission)
-
-          # Make it accessible in the workflow via a job output -- cannot use env
-          echo "User $COMMENTER has $GRANTED permissions"
-          echo "permission=$GRANTED" >> "$GITHUB_OUTPUT"
-
-  get-example-list:
-    needs: check-permissions
-    if: ${{ (needs.check-permissions.outputs.permission == 'admin' || needs.check-permissions.outputs.permission == 'write') && github.event.issue.pull_request != null && contains(github.event.comment.body, '/test-examples')}}
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
-    outputs:
-      example_list: ${{ steps.get-example-list-name.outputs.example-list }}
-      example_hash: ${{ steps.get-example-list-name.outputs.example-hash }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # issue_comment runs the base repository's workflow. Authorization code
+      # must come from that same immutable trusted commit, never from the PR.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: true
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Authorize the exact internal PR commit
+        id: policy
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            const {authorize} = require('./.github/scripts/e2e-policy.cjs');
+            await authorize({github, context, core});
 
-      - name: Checkout PR
-        id: checkout-pr
+  pending:
+    needs: authorize
+    if: needs.authorize.outputs.allowed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Report pending status for the approved SHA
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh pr checkout ${{ github.event.issue.number }}
-          git submodule update --init --recursive
-          OUTPUT=$(git log -1 --format='%H')
-          echo "commit-sha=$OUTPUT" >> $GITHUB_OUTPUT
-
-
-      - name: Prepare The Example List
-        env:
-          COMMENT: ${{ github.event.comment.body }}
-        id: get-example-list-name
-        run: |
-          PATHS=$(echo $COMMENT | sed 's/^.*\/test-examples="//g' | cut -d '"' -f 1 | sed 's/,/ /g')
-          EXAMPLE_LIST=""
-          for P in $PATHS; do EXAMPLE_LIST="${EXAMPLE_LIST},$(find $P -name '*.yaml' | tr '\n' ',')"; done
-
-          sudo apt-get -y install coreutils
-          COUNT=$(echo ${EXAMPLE_LIST:1} | grep -o ".yaml" | wc -l)
-          if [ $COUNT -gt 1 ]; then EXAMPLE_HASH=$(echo ${EXAMPLE_LIST} | md5sum | cut -f1 -d" "); else EXAMPLE_HASH=$(echo ${EXAMPLE_LIST:1} | sed 's/.$//'); fi
-
-          echo "Examples: ${EXAMPLE_LIST:1}"
-          echo "Example Hash: ${EXAMPLE_HASH}"
-
-          echo "example-list=${EXAMPLE_LIST:1}" >> $GITHUB_OUTPUT
-          echo "example-hash=${EXAMPLE_HASH}" >> $GITHUB_OUTPUT
-
-      - name: Create Pending Status Check
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          STEPS_GET_EXAMPLE_LIST_NAME_OUTPUTS_EXAMPLE_HASH: ${{ steps.get-example-list-name.outputs.example-hash }}
-          GH_RUN_ID: ${{ github.run_id }}
-          GH_REPOSITORY: ${{ github.repository }}
-          STEPS_CHECKOUT_PR_OUTPUTS_COMMIT_SHA: ${{ steps.checkout-pr.outputs.commit-sha }}
-        run: |
-          gh api \
-            --method POST \
-            -H "Accept: application/vnd.github+json" \
-            /repos/"${GH_REPOSITORY}"/statuses/"${STEPS_CHECKOUT_PR_OUTPUTS_COMMIT_SHA}" \
-            -f state='pending' \
-            -f target_url='https://github.com/'"${GH_REPOSITORY}"'/actions/runs/'"${GH_RUN_ID}"'' \
-            -f description='Running...' \
-            -f context="Uptest-${STEPS_GET_EXAMPLE_LIST_NAME_OUTPUTS_EXAMPLE_HASH}"
+          APPROVED_SHA: ${{ needs.authorize.outputs.head_sha }}
+          STATUS_CONTEXT: ${{ needs.authorize.outputs.status_context }}
+        with:
+          script: |
+            const {report} = require('./.github/scripts/e2e-policy.cjs');
+            await report({github, context, headSha: process.env.APPROVED_SHA,
+              statusContext: process.env.STATUS_CONTEXT, state: 'pending'});
 
   uptest:
-    needs:
-      - check-permissions
-      - get-example-list
-    if: ${{ (needs.check-permissions.outputs.permission == 'admin' || needs.check-permissions.outputs.permission == 'write') && github.event.issue.pull_request != null && contains(github.event.comment.body, '/test-examples')}}
+    needs: [authorize, pending]
+    if: needs.authorize.outputs.allowed == 'true'
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
-
+    timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - name: Cleanup Disk
         uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
         with:
           large-packages: false
           swap-storage: false
-
       - name: Setup QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: all
-
-      - name: Checkout
+      - name: Checkout the approved internal commit
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.authorize.outputs.head_sha }}
           submodules: true
-
+          persist-credentials: false
       - name: Setup Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: ${{ env.GO_VERSION }}
-
-      - name: Checkout PR
-        id: checkout-pr
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh pr checkout ${{ github.event.issue.number }}
-          git submodule update --init --recursive
-          OUTPUT=$(git log -1 --format='%H')
-          echo "commit-sha=$OUTPUT" >> $GITHUB_OUTPUT
-
       - name: Vendor Dependencies
         run: make vendor vendor.check
-
       - name: Run Uptest
-        id: run-uptest
         env:
           UPTEST_CLOUD_CREDENTIALS: ${{ secrets.UPTEST_CLOUD_CREDENTIALS }}
-          UPTEST_EXAMPLE_LIST: ${{ needs.get-example-list.outputs.example_list }}
+          UPTEST_DATASOURCE: ${{ secrets.UPTEST_DATASOURCE }}
+          UPTEST_EXAMPLE_LIST: ${{ needs.authorize.outputs.example_list }}
           UPTEST_TEST_DIR: ./_output/controlplane-dump
           UPTEST_DATASOURCE_PATH: .work/uptest-datasource.yaml
           UPTEST_UPDATE_PARAMETER: ""
         run: |
-          mkdir -p .work && echo "${{ secrets.UPTEST_DATASOURCE }}" > .work/uptest-datasource.yaml
+          mkdir -p .work
+          printf '%s\n' "$UPTEST_DATASOURCE" > .work/uptest-datasource.yaml
           make e2e
-
-      - name: Create Successful Status Check
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EXAMPLE_HASH: ${{ needs.get-example-list.outputs.example_hash }}
-          GH_RUN_ID: ${{ github.run_id }}
-          GH_REPOSITORY: ${{ github.repository }}
-          STEPS_CHECKOUT_PR_OUTPUTS_COMMIT_SHA: ${{ steps.checkout-pr.outputs.commit-sha }}
-        run: |
-          gh api \
-            --method POST \
-            -H "Accept: application/vnd.github+json" \
-            /repos/"${GH_REPOSITORY}"/statuses/"${STEPS_CHECKOUT_PR_OUTPUTS_COMMIT_SHA}" \
-            -f state='success' \
-            -f target_url='https://github.com/'"${GH_REPOSITORY}"'/actions/runs/'"${GH_RUN_ID}"'' \
-            -f description='Passed' \
-            -f context="Uptest-${EXAMPLE_HASH}"
-
       - name: Collect Cluster Dump
-        if: always()
-        run: |
-          make controlplane.dump
-
+        if: always() && steps.checkout.outcome == 'success'
+        run: make controlplane.dump
       - name: Upload Cluster Dump
-        if: always()
+        if: always() && steps.checkout.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: controlplane-dump
           path: ./_output/controlplane-dump
-
       - name: Cleanup
-        if: always()
+        if: always() && steps.checkout.outcome == 'success'
         run: |
-          eval $(make --no-print-directory build.vars)
+          eval "$(make --no-print-directory build.vars)"
           ${KUBECTL} delete managed --all || true
 
-      - name: Create Unsuccessful Status Check
-        if: failure()
+  result:
+    needs: [authorize, pending, uptest]
+    if: always() && needs.authorize.result == 'success' && needs.authorize.outputs.allowed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      # Never execute PR code or consume its artifacts in the write-token job.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Report the result for the approved SHA
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EXAMPLE_HASH: ${{ needs.get-example-list.outputs.example_hash }}
-          GH_RUN_ID: ${{ github.run_id }}
-          GH_REPOSITORY: ${{ github.repository }}
-          STEPS_CHECKOUT_PR_OUTPUTS_COMMIT_SHA: ${{ steps.checkout-pr.outputs.commit-sha }}
-        run: |
-          gh api \
-            --method POST \
-            -H "Accept: application/vnd.github+json" \
-            /repos/"${GH_REPOSITORY}"/statuses/"${STEPS_CHECKOUT_PR_OUTPUTS_COMMIT_SHA}" \
-            -f state='failure' \
-            -f target_url='https://github.com/'"${GH_REPOSITORY}"'/actions/runs/'"${GH_RUN_ID}"'' \
-            -f description='Failed' \
-            -f context="Uptest-${EXAMPLE_HASH}"
+          APPROVED_SHA: ${{ needs.authorize.outputs.head_sha }}
+          STATUS_CONTEXT: ${{ needs.authorize.outputs.status_context }}
+          EXECUTION_RESULT: ${{ needs.uptest.result }}
+        with:
+          script: |
+            const {report} = require('./.github/scripts/e2e-policy.cjs');
+            const state = process.env.EXECUTION_RESULT === 'success' ? 'success' :
+              process.env.EXECUTION_RESULT === 'failure' ? 'failure' : 'error';
+            await report({github, context, headSha: process.env.APPROVED_SHA,
+              statusContext: process.env.STATUS_CONTEXT, state});
