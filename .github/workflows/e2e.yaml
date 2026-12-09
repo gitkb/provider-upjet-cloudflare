@@ -96,6 +96,19 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Revalidate after acquiring the execution queue slot, including job-only
+      # retries whose admission outputs and event payload retain old privacy.
+      - name: Checkout trusted execution policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Recheck live private executor before PR checkout
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            const {requirePrivateRepository} = require('./.github/scripts/e2e-policy.cjs');
+            await requirePrivateRepository({github, context});
       - name: Cleanup Disk
         uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
         with:
