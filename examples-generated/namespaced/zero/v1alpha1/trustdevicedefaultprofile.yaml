@@ -13,13 +13,19 @@ spec:
     allowModeSwitch: true
     allowUpdates: true
     allowedToLeave: true
+    alwaysExclude:
+    - foo: bar
+    alwaysInclude:
+    - foo: bar
     autoConnect: 0
     captivePortal: 180
+    description: Policy for test teams.
     disableAutoFallback: true
     dnsSearchSuffixes:
     - description: Example internal domains
       suffix: internal.corp
     enableDeviceCredentialAuthentication: false
+    enableNetbt: false
     exclude:
     - address: 192.0.2.0/24
       description: Exclude testing domains from the tunnel
@@ -44,6 +50,8 @@ spec:
     serviceModeV2:
       mode: proxy
       port: 3000
+    speedTestSettings:
+      foo: bar
     supportUrl: https://1.1.1.1/help
     switchLocked: true
     tunnelProtocol: wireguard

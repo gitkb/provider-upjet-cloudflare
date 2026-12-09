@@ -12,6 +12,7 @@ import (
 const apiCondition = `and (eq .CRD.Kind "Script") (or (eq .CRD.Group "workers.upjet-cloudflare.upbound.io") (eq .CRD.Group "workers.upjet-cloudflare.m.upbound.io"))`
 const tfCondition = `eq .Terraform.ResourceType "cloudflare_workers_script"`
 const artifactImport = `workerartifact "github.com/wildbitca/provider-upjet-cloudflare/apis/workerartifact"`
+const placementImport = `workerplacement "github.com/wildbitca/provider-upjet-cloudflare/apis/workerplacement"`
 
 // Configure extends the templates at generation time, not the runtime provider.
 func Configure() {
@@ -27,7 +28,7 @@ func Configure() {
 	ArtifactFiles *workerartifact.Files `+"`json:\"-\"`"+`
 {{ end }}	ForProvider       {{ .CRD.ForProviderType }} `+"`json:\"forProvider\"`")
 	templates.CRDTypesTemplate = replace(templates.CRDTypesTemplate, "\tAtProvider          {{ .CRD.AtProviderType }} `json:\"atProvider,omitempty\"`", "\tAtProvider          {{ .CRD.AtProviderType }} `json:\"atProvider,omitempty\"`\n{{ if "+apiCondition+" }}\t// ResolvedArtifactDigest identifies the fetched bundle, not deployment health.\n\t// +optional\n\tResolvedArtifactDigest string `json:\"resolvedArtifactDigest,omitempty\"`\n{{ end }}")
-	templates.TerraformedTemplate = replace(templates.TerraformedTemplate, "\t{{ .Imports }}", "\t{{ .Imports }}{{ if "+tfCondition+" }}\n\t"+artifactImport+"{{ end }}")
+	templates.TerraformedTemplate = replace(templates.TerraformedTemplate, "\t{{ .Imports }}", "\t{{ .Imports }}{{ if "+tfCondition+" }}\n\t"+artifactImport+"\n\t"+placementImport+"{{ end }}")
 	anchor := `    return base, json.TFParser.Unmarshal(p, &base)
 }
 
@@ -37,6 +38,11 @@ func Configure() {
     if tr.Spec.Artifact != nil && tr.GetDeletionTimestamp() == nil {
         if err := tr.ValidateWorkerArtifactInputs(); err != nil { return nil, err }
     }
+    if tr.GetDeletionTimestamp() == nil {
+        var observedMode *string
+        if tr.Status.AtProvider.Placement != nil { observedMode = tr.Status.AtProvider.Placement.Mode }
+        workerplacement.ClearRemoved(base, tr.Spec.InitProvider.Placement != nil, observedMode)
+    }
     return workerartifact.Parameters(tr.Spec.Artifact, tr.Spec.ArtifactFiles, tr.GetDeletionTimestamp() != nil, "{{ .Terraform.ResourceType }}", base)
 {{ else }}    return base, json.TFParser.Unmarshal(p, &base)
 {{ end }}}
@@ -44,6 +50,8 @@ func Configure() {
 // SetParameters`
 	templates.TerraformedTemplate = replace(templates.TerraformedTemplate, anchor, replacement)
 	templates.TerraformedTemplate = replace(templates.TerraformedTemplate, "    li := resource.NewGenericLateInitializer(opts...)", `{{ if `+tfCondition+` }}
+    // Placement is never copied back: removing it from the spec turns it off.
+    opts = append(opts, resource.WithNameFilter("Placement"))
     if tr.Spec.Artifact != nil {
         for _, name := range []string{"Content", "ContentFile", "ContentSha256", "ContentType", "MainModule", "Modules", "Files", "BodyPart", "Assets", "KeepAssets"} {
             opts = append(opts, resource.WithNameFilter(name))

@@ -14,6 +14,10 @@ spec:
     logpush: true
     name: my-worker
     observability:
+      agents:
+        enabled: true
+        headSamplingRate: 1
+        persist: true
       enabled: true
       headSamplingRate: 1
       issues:
@@ -25,7 +29,7 @@ spec:
         headSamplingRate: 1
         invocationLogs: true
         persist: true
-      redact_query_string: true
+      redactQueryString: true
       traces:
         destinations:
         - string
@@ -45,6 +49,10 @@ spec:
         subrequests: 1000
       logpush: true
       observability:
+        agents:
+          enabled: true
+          headSamplingRate: 1
+          persist: true
         enabled: true
         headSamplingRate: 1
         issues:

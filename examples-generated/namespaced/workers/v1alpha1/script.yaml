@@ -94,6 +94,10 @@ spec:
         fromScript: from_script
         to: to
     observability:
+      agents:
+        enabled: true
+        headSamplingRate: 0.1
+        persist: true
       enabled: true
       headSamplingRate: 0.1
       issues:
@@ -105,7 +109,7 @@ spec:
         headSamplingRate: 0.1
         invocationLogs: true
         persist: true
-      redact_query_string: false
+      redactQueryString: false
       traces:
         destinations:
         - cloudflare
