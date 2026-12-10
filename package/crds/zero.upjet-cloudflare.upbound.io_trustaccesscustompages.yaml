@@ -3,7 +3,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.20.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: trustaccesscustompages.zero.upjet-cloudflare.upbound.io
 spec:
   group: zero.upjet-cloudflare.upbound.io
@@ -36,7 +36,7 @@ spec:
       openAPIV3Schema:
         description: 'TrustAccessCustomPage is the Schema for the TrustAccessCustomPages
           API. Accepted Permissions Access: Custom Pages ReadAccess: Custom Pages
-          Write'
+          WriteZero Trust ReadZero Trust Write'
         properties:
           apiVersion:
             description: |-

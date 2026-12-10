@@ -3,7 +3,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.20.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: policywebhooks.notification.upjet-cloudflare.upbound.io
 spec:
   group: notification.upjet-cloudflare.upbound.io
@@ -36,7 +36,7 @@ spec:
       openAPIV3Schema:
         description: 'PolicyWebhooks is the Schema for the PolicyWebhookss API. Accepted
           Permissions Account Settings ReadAccount Settings WriteNotifications ReadNotifications
-          WriteZero Trust: PII Read'
+          WriteObservability ReadObservability WriteZero Trust: PII Read'
         properties:
           apiVersion:
             description: |-

@@ -25,6 +25,11 @@ type ApplicationInitParameters struct {
 	// (Attributes) The name and type of DNS record for the Spectrum application. (see below for nested schema)
 	DNS *DNSInitParameters `json:"dns,omitempty" tf:"dns,omitempty"`
 
+	// sensitive and unique, each 1 to 255 bytes; the list encodes to at most 65535 bytes, counting each ID plus one length byte.
+	// ALPN protocol IDs the edge offers on client TLS connections, in preference order, for example `["h2"]` for gRPC or `["postgresql"]` for PostgreSQL direct TLS. When set, clients that offer none of these protocols, or no ALPN at all, are disconnected. Empty means no ALPN.
+	// Notes: Requires tls "flexible", "full" or "strict", and is not available with traffic_type "ftp". IDs are case-sensitive and unique, each 1 to 255 bytes; the list encodes to at most 65535 bytes, counting each ID plus one length byte.
+	EdgeAlpnProtocols []*string `json:"edgeAlpnProtocols,omitempty" tf:"edge_alpn_protocols,omitempty"`
+
 	// (Attributes) The anycast edge IP configuration for the hostname of this application. (see below for nested schema)
 	EdgeIps *EdgeIpsInitParameters `json:"edgeIps,omitempty" tf:"edge_ips,omitempty"`
 
@@ -47,8 +52,8 @@ type ApplicationInitParameters struct {
 	// Notes: If specifying a port range, the number of ports in the range must match the number of ports specified in the "protocol" field.
 	OriginPort *v1.JSON `json:"originPort,omitempty" tf:"origin_port,omitempty"`
 
-	// (String) Optional Worker script tag (worker ID) to use as the application's origin. Only supported for TCP applications with traffic_type "worker"; mutually exclusive with origin_direct, origin_dns, origin_port, proxy_protocol, and argo_smart_routing. tls may only be "off" or "flexible".
-	// Optional Worker script tag (worker ID) to use as the application's origin. Only supported for TCP applications with traffic_type "worker"; mutually exclusive with origin_direct, origin_dns, origin_port, proxy_protocol, and argo_smart_routing. tls may only be "off" or "flexible".
+	// (String) Optional Worker script tag (worker ID) to use as the application's origin. Requires traffic_type "worker"; mutually exclusive with origin_direct, origin_dns, origin_port, proxy_protocol, and argo_smart_routing. For TCP applications, tls may be "off" or "flexible"; UDP applications require tls "off".
+	// Optional Worker script tag (worker ID) to use as the application's origin. Requires traffic_type "worker"; mutually exclusive with origin_direct, origin_dns, origin_port, proxy_protocol, and argo_smart_routing. For TCP applications, tls may be "off" or "flexible"; UDP applications require tls "off".
 	OriginWorkerID *string `json:"originWorkerId,omitempty" tf:"origin_worker_id,omitempty"`
 
 	// 2000".
@@ -68,8 +73,9 @@ type ApplicationInitParameters struct {
 	TLS *string `json:"tls,omitempty" tf:"tls,omitempty"`
 
 	// (String) Determines how data travels from the edge to your origin. When set to "direct", Spectrum will send traffic directly to your origin, and the application's type is derived from the protocol. When set to "http" or "https", Spectrum will apply Cloudflare's HTTP/HTTPS features as it sends traffic to your origin, and the application type matches this property exactly. When set to "worker", traffic is sent to the Worker specified by origin_worker_id.
-	// Available values: "direct", "http", "https", "worker".
 	// Determines how data travels from the edge to your origin. When set to "direct", Spectrum will send traffic directly to your origin, and the application's type is derived from the `protocol`. When set to "http" or "https", Spectrum will apply Cloudflare's HTTP/HTTPS features as it sends traffic to your origin, and the application type matches this property exactly. When set to "worker", traffic is sent to the Worker specified by `origin_worker_id`.
+	//
+	// Determines how traffic is sent to the origin. If absent, defaults to "direct". Direct mode uses origin_direct. Worker mode requires origin_worker_id, TCP or UDP with a single port, and CNAME DNS; origin_worker_id and origin_direct are mutually exclusive. A PAYG zone may have at most one Worker application per transport (one TCP and one UDP); creating another for the same transport, or converting another application to Worker while that quota is full, is rejected with error code 11034 and HTTP status 400.
 	// Available values: "direct", "http", "https", "worker".
 	TrafficType *string `json:"trafficType,omitempty" tf:"traffic_type,omitempty"`
 
@@ -96,6 +102,11 @@ type ApplicationObservation struct {
 
 	// (Attributes) The name and type of DNS record for the Spectrum application. (see below for nested schema)
 	DNS *DNSObservation `json:"dns,omitempty" tf:"dns,omitempty"`
+
+	// sensitive and unique, each 1 to 255 bytes; the list encodes to at most 65535 bytes, counting each ID plus one length byte.
+	// ALPN protocol IDs the edge offers on client TLS connections, in preference order, for example `["h2"]` for gRPC or `["postgresql"]` for PostgreSQL direct TLS. When set, clients that offer none of these protocols, or no ALPN at all, are disconnected. Empty means no ALPN.
+	// Notes: Requires tls "flexible", "full" or "strict", and is not available with traffic_type "ftp". IDs are case-sensitive and unique, each 1 to 255 bytes; the list encodes to at most 65535 bytes, counting each ID plus one length byte.
+	EdgeAlpnProtocols []*string `json:"edgeAlpnProtocols,omitempty" tf:"edge_alpn_protocols,omitempty"`
 
 	// (Attributes) The anycast edge IP configuration for the hostname of this application. (see below for nested schema)
 	EdgeIps *EdgeIpsObservation `json:"edgeIps,omitempty" tf:"edge_ips,omitempty"`
@@ -126,9 +137,19 @@ type ApplicationObservation struct {
 	// Notes: If specifying a port range, the number of ports in the range must match the number of ports specified in the "protocol" field.
 	OriginPort *v1.JSON `json:"originPort,omitempty" tf:"origin_port,omitempty"`
 
-	// (String) Optional Worker script tag (worker ID) to use as the application's origin. Only supported for TCP applications with traffic_type "worker"; mutually exclusive with origin_direct, origin_dns, origin_port, proxy_protocol, and argo_smart_routing. tls may only be "off" or "flexible".
-	// Optional Worker script tag (worker ID) to use as the application's origin. Only supported for TCP applications with traffic_type "worker"; mutually exclusive with origin_direct, origin_dns, origin_port, proxy_protocol, and argo_smart_routing. tls may only be "off" or "flexible".
+	// (String) Optional Worker script tag (worker ID) to use as the application's origin. Requires traffic_type "worker"; mutually exclusive with origin_direct, origin_dns, origin_port, proxy_protocol, and argo_smart_routing. For TCP applications, tls may be "off" or "flexible"; UDP applications require tls "off".
+	// Optional Worker script tag (worker ID) to use as the application's origin. Requires traffic_type "worker"; mutually exclusive with origin_direct, origin_dns, origin_port, proxy_protocol, and argo_smart_routing. For TCP applications, tls may be "off" or "flexible"; UDP applications require tls "off".
 	OriginWorkerID *string `json:"originWorkerId,omitempty" tf:"origin_worker_id,omitempty"`
+
+	// (String) Name of the Worker origin. Omitted when the Worker is not found or its name cannot be resolved.
+	// Name of the Worker origin. Omitted when the Worker is not found or its name cannot be resolved.
+	OriginWorkerName *string `json:"originWorkerName,omitempty" tf:"origin_worker_name,omitempty"`
+
+	// (String) Lookup status of the Worker origin. Unknown indicates that its name could not be resolved. Only returned for Worker origins.
+	// Available values: "available", "not_found", "unknown".
+	// Lookup status of the Worker origin. Unknown indicates that its name could not be resolved. Only returned for Worker origins.
+	// Available values: "available", "not_found", "unknown".
+	OriginWorkerStatus *string `json:"originWorkerStatus,omitempty" tf:"origin_worker_status,omitempty"`
 
 	// 2000".
 	// The port configuration at Cloudflare's edge. May specify a single port, for example `"tcp/1000"`, or a range of ports, for example `"tcp/1000-2000"`.
@@ -147,8 +168,9 @@ type ApplicationObservation struct {
 	TLS *string `json:"tls,omitempty" tf:"tls,omitempty"`
 
 	// (String) Determines how data travels from the edge to your origin. When set to "direct", Spectrum will send traffic directly to your origin, and the application's type is derived from the protocol. When set to "http" or "https", Spectrum will apply Cloudflare's HTTP/HTTPS features as it sends traffic to your origin, and the application type matches this property exactly. When set to "worker", traffic is sent to the Worker specified by origin_worker_id.
-	// Available values: "direct", "http", "https", "worker".
 	// Determines how data travels from the edge to your origin. When set to "direct", Spectrum will send traffic directly to your origin, and the application's type is derived from the `protocol`. When set to "http" or "https", Spectrum will apply Cloudflare's HTTP/HTTPS features as it sends traffic to your origin, and the application type matches this property exactly. When set to "worker", traffic is sent to the Worker specified by `origin_worker_id`.
+	//
+	// Determines how traffic is sent to the origin. If absent, defaults to "direct". Direct mode uses origin_direct. Worker mode requires origin_worker_id, TCP or UDP with a single port, and CNAME DNS; origin_worker_id and origin_direct are mutually exclusive. A PAYG zone may have at most one Worker application per transport (one TCP and one UDP); creating another for the same transport, or converting another application to Worker while that quota is full, is rejected with error code 11034 and HTTP status 400.
 	// Available values: "direct", "http", "https", "worker".
 	TrafficType *string `json:"trafficType,omitempty" tf:"traffic_type,omitempty"`
 
@@ -173,6 +195,12 @@ type ApplicationParameters struct {
 	// (Attributes) The name and type of DNS record for the Spectrum application. (see below for nested schema)
 	// +kubebuilder:validation:Optional
 	DNS *DNSParameters `json:"dns,omitempty" tf:"dns,omitempty"`
+
+	// sensitive and unique, each 1 to 255 bytes; the list encodes to at most 65535 bytes, counting each ID plus one length byte.
+	// ALPN protocol IDs the edge offers on client TLS connections, in preference order, for example `["h2"]` for gRPC or `["postgresql"]` for PostgreSQL direct TLS. When set, clients that offer none of these protocols, or no ALPN at all, are disconnected. Empty means no ALPN.
+	// Notes: Requires tls "flexible", "full" or "strict", and is not available with traffic_type "ftp". IDs are case-sensitive and unique, each 1 to 255 bytes; the list encodes to at most 65535 bytes, counting each ID plus one length byte.
+	// +kubebuilder:validation:Optional
+	EdgeAlpnProtocols []*string `json:"edgeAlpnProtocols,omitempty" tf:"edge_alpn_protocols,omitempty"`
 
 	// (Attributes) The anycast edge IP configuration for the hostname of this application. (see below for nested schema)
 	// +kubebuilder:validation:Optional
@@ -201,8 +229,8 @@ type ApplicationParameters struct {
 	// +kubebuilder:validation:Optional
 	OriginPort *v1.JSON `json:"originPort,omitempty" tf:"origin_port,omitempty"`
 
-	// (String) Optional Worker script tag (worker ID) to use as the application's origin. Only supported for TCP applications with traffic_type "worker"; mutually exclusive with origin_direct, origin_dns, origin_port, proxy_protocol, and argo_smart_routing. tls may only be "off" or "flexible".
-	// Optional Worker script tag (worker ID) to use as the application's origin. Only supported for TCP applications with traffic_type "worker"; mutually exclusive with origin_direct, origin_dns, origin_port, proxy_protocol, and argo_smart_routing. tls may only be "off" or "flexible".
+	// (String) Optional Worker script tag (worker ID) to use as the application's origin. Requires traffic_type "worker"; mutually exclusive with origin_direct, origin_dns, origin_port, proxy_protocol, and argo_smart_routing. For TCP applications, tls may be "off" or "flexible"; UDP applications require tls "off".
+	// Optional Worker script tag (worker ID) to use as the application's origin. Requires traffic_type "worker"; mutually exclusive with origin_direct, origin_dns, origin_port, proxy_protocol, and argo_smart_routing. For TCP applications, tls may be "off" or "flexible"; UDP applications require tls "off".
 	// +kubebuilder:validation:Optional
 	OriginWorkerID *string `json:"originWorkerId,omitempty" tf:"origin_worker_id,omitempty"`
 
@@ -226,8 +254,9 @@ type ApplicationParameters struct {
 	TLS *string `json:"tls,omitempty" tf:"tls,omitempty"`
 
 	// (String) Determines how data travels from the edge to your origin. When set to "direct", Spectrum will send traffic directly to your origin, and the application's type is derived from the protocol. When set to "http" or "https", Spectrum will apply Cloudflare's HTTP/HTTPS features as it sends traffic to your origin, and the application type matches this property exactly. When set to "worker", traffic is sent to the Worker specified by origin_worker_id.
-	// Available values: "direct", "http", "https", "worker".
 	// Determines how data travels from the edge to your origin. When set to "direct", Spectrum will send traffic directly to your origin, and the application's type is derived from the `protocol`. When set to "http" or "https", Spectrum will apply Cloudflare's HTTP/HTTPS features as it sends traffic to your origin, and the application type matches this property exactly. When set to "worker", traffic is sent to the Worker specified by `origin_worker_id`.
+	//
+	// Determines how traffic is sent to the origin. If absent, defaults to "direct". Direct mode uses origin_direct. Worker mode requires origin_worker_id, TCP or UDP with a single port, and CNAME DNS; origin_worker_id and origin_direct are mutually exclusive. A PAYG zone may have at most one Worker application per transport (one TCP and one UDP); creating another for the same transport, or converting another application to Worker while that quota is full, is rejected with error code 11034 and HTTP status 400.
 	// Available values: "direct", "http", "https", "worker".
 	// +kubebuilder:validation:Optional
 	TrafficType *string `json:"trafficType,omitempty" tf:"traffic_type,omitempty"`
@@ -286,59 +315,65 @@ type DNSParameters struct {
 
 type EdgeIpsInitParameters struct {
 
-	// (String) The IP versions supported for inbound connections on Spectrum anycast IPs.
+	// (String) For type: dynamic: The IP versions supported for inbound connections on Spectrum anycast IPs.
 	// Available values: "all", "ipv4", "ipv6".
-	// The IP versions supported for inbound connections on Spectrum anycast IPs.
+	// For `type: dynamic`: The IP versions supported for inbound connections on Spectrum anycast IPs.
 	// Available values: "all", "ipv4", "ipv6".
 	Connectivity *string `json:"connectivity,omitempty" tf:"connectivity,omitempty"`
 
-	// (List of String) The array of customer owned IPs we broadcast via anycast for this hostname and application.
-	// The array of customer owned IPs we broadcast via anycast for this hostname and application.
+	// (List of String) For type: static: The array of customer owned IPs we broadcast via anycast for this hostname and application.
+	// For `type: static`: The array of customer owned IPs we broadcast via anycast for this hostname and application.
 	Ips []*string `json:"ips,omitempty" tf:"ips,omitempty"`
 
 	// (String) The type of DNS record associated with the application.
 	// Available values: "CNAME", "ADDRESS".
-	// The type of edge IP configuration specified. Dynamically allocated edge IPs use Spectrum anycast IPs in accordance with the connectivity you specify. Only valid with CNAME DNS names.
+	// For `type: dynamic`: The type of edge IP configuration specified. Dynamically allocated edge IPs use Spectrum anycast IPs in accordance with the connectivity you specify. Only valid with CNAME DNS names.
+	//
+	// For `type: static`: The type of edge IP configuration specified. Statically allocated edge IPs use customer IPs in accordance with the ips array you specify. Only valid with ADDRESS DNS names.
 	// Available values: "dynamic", "static".
 	Type *string `json:"type,omitempty" tf:"type,omitempty"`
 }
 
 type EdgeIpsObservation struct {
 
-	// (String) The IP versions supported for inbound connections on Spectrum anycast IPs.
+	// (String) For type: dynamic: The IP versions supported for inbound connections on Spectrum anycast IPs.
 	// Available values: "all", "ipv4", "ipv6".
-	// The IP versions supported for inbound connections on Spectrum anycast IPs.
+	// For `type: dynamic`: The IP versions supported for inbound connections on Spectrum anycast IPs.
 	// Available values: "all", "ipv4", "ipv6".
 	Connectivity *string `json:"connectivity,omitempty" tf:"connectivity,omitempty"`
 
-	// (List of String) The array of customer owned IPs we broadcast via anycast for this hostname and application.
-	// The array of customer owned IPs we broadcast via anycast for this hostname and application.
+	// (List of String) For type: static: The array of customer owned IPs we broadcast via anycast for this hostname and application.
+	// For `type: static`: The array of customer owned IPs we broadcast via anycast for this hostname and application.
 	Ips []*string `json:"ips,omitempty" tf:"ips,omitempty"`
 
 	// (String) The type of DNS record associated with the application.
 	// Available values: "CNAME", "ADDRESS".
-	// The type of edge IP configuration specified. Dynamically allocated edge IPs use Spectrum anycast IPs in accordance with the connectivity you specify. Only valid with CNAME DNS names.
+	// For `type: dynamic`: The type of edge IP configuration specified. Dynamically allocated edge IPs use Spectrum anycast IPs in accordance with the connectivity you specify. Only valid with CNAME DNS names.
+	//
+	// For `type: static`: The type of edge IP configuration specified. Statically allocated edge IPs use customer IPs in accordance with the ips array you specify. Only valid with ADDRESS DNS names.
 	// Available values: "dynamic", "static".
 	Type *string `json:"type,omitempty" tf:"type,omitempty"`
 }
 
 type EdgeIpsParameters struct {
 
-	// (String) The IP versions supported for inbound connections on Spectrum anycast IPs.
+	// (String) For type: dynamic: The IP versions supported for inbound connections on Spectrum anycast IPs.
 	// Available values: "all", "ipv4", "ipv6".
-	// The IP versions supported for inbound connections on Spectrum anycast IPs.
+	// For `type: dynamic`: The IP versions supported for inbound connections on Spectrum anycast IPs.
 	// Available values: "all", "ipv4", "ipv6".
 	// +kubebuilder:validation:Optional
 	Connectivity *string `json:"connectivity,omitempty" tf:"connectivity,omitempty"`
 
-	// (List of String) The array of customer owned IPs we broadcast via anycast for this hostname and application.
-	// The array of customer owned IPs we broadcast via anycast for this hostname and application.
+	// (List of String) For type: static: The array of customer owned IPs we broadcast via anycast for this hostname and application.
+	// For `type: static`: The array of customer owned IPs we broadcast via anycast for this hostname and application.
 	// +kubebuilder:validation:Optional
 	Ips []*string `json:"ips,omitempty" tf:"ips,omitempty"`
 
 	// (String) The type of DNS record associated with the application.
 	// Available values: "CNAME", "ADDRESS".
-	// The type of edge IP configuration specified. Dynamically allocated edge IPs use Spectrum anycast IPs in accordance with the connectivity you specify. Only valid with CNAME DNS names.
+	// For `type: dynamic`: The type of edge IP configuration specified. Dynamically allocated edge IPs use Spectrum anycast IPs in accordance with the connectivity you specify. Only valid with CNAME DNS names.
+	//
+	// For `type: static`: The type of edge IP configuration specified. Statically allocated edge IPs use customer IPs in accordance with the ips array you specify. Only valid with ADDRESS DNS names.
 	// Available values: "dynamic", "static".
 	// +kubebuilder:validation:Optional
 	Type *string `json:"type,omitempty" tf:"type,omitempty"`

@@ -3,7 +3,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.20.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: accounts.account.upjet-cloudflare.upbound.io
 spec:
   group: account.upjet-cloudflare.upbound.io
@@ -35,15 +35,20 @@ spec:
     schema:
       openAPIV3Schema:
         description: 'Account is the Schema for the Accounts API. Accepted Permissions
-          Account Firewall Access Rules ReadAccount Firewall Access Rules WriteAccount
-          Settings ReadAccount Settings WriteBilling ReadBilling WriteDDoS Botnet
-          Feed ReadDDoS Botnet Feed WriteDDoS Protection ReadDDoS Protection WriteDNS
-          Firewall ReadDNS Firewall WriteDNS View ReadDNS View WriteLoad Balancers
-          Account ReadLoad Balancers Account WriteLoad Balancing: Monitors and Pools
-          ReadLoad Balancing: Monitors and Pools WriteSCIM ProvisioningTrust and Safety
-          ReadTrust and Safety WriteWorkers KV Storage ReadWorkers KV Storage WriteWorkers
-          R2 Storage ReadWorkers R2 Storage WriteWorkers Scripts ReadWorkers Scripts
-          WriteWorkers Tail ReadZero Trust: PII Read'
+          AI Search Index EngineAccount Abuse Protection PII ReadAccount Firewall
+          Access Rules ReadAccount Firewall Access Rules WriteAccount Security Center
+          Insights ReadAccount Security Center Insights WriteAccount Security Insights
+          Partner Integrations ReadAccount Security Insights Partner Integrations
+          WriteAccount Settings ReadAccount Settings WriteAuto Rag Write Run EngineBilling
+          ReadBilling WriteDDoS Botnet Feed ReadDDoS Botnet Feed WriteDDoS Protection
+          ReadDDoS Protection WriteDNS Firewall ReadDNS Firewall WriteDNS View ReadDNS
+          View WriteLoad Balancers Account ReadLoad Balancers Account WriteLoad Balancing:
+          Monitors and Pools ReadLoad Balancing: Monitors and Pools WriteObservability
+          ReadObservability WriteSCIM ProvisioningTrust and Safety ReadTrust and Safety
+          WriteWorkers AdminWorkers Content Read-OnlyWorkers EditorWorkers KV Storage
+          ReadWorkers KV Storage WriteWorkers Metadata Read-OnlyWorkers R2 Storage
+          Metadata ReadWorkers R2 Storage ReadWorkers R2 Storage WriteWorkers Scripts
+          ReadWorkers Scripts WriteWorkers Tail ReadZero Trust: PII Read'
         properties:
           apiVersion:
             description: |-
@@ -87,8 +92,8 @@ spec:
                     type: object
                   name:
                     description: |-
-                      (String) Account name
-                      Account name
+                      8 bytes.
+                      Account name, limited to 65 UTF-8 bytes.
                     type: string
                   settings:
                     description: (Attributes) Account settings (see below for nested
@@ -113,7 +118,9 @@ spec:
                     type: boolean
                   type:
                     description: |-
-                      (String, Deprecated) Available values: "standard", "enterprise".
+                      serve customers, use standard. for enterprise customers, use enterprise.
+                      Available values: "standard", "enterprise".
+                      the type of account being created. For self-serve customers, use standard. for enterprise customers, use enterprise.
                       Available values: "standard", "enterprise".
                     type: string
                   unit:
@@ -145,8 +152,8 @@ spec:
                     type: object
                   name:
                     description: |-
-                      (String) Account name
-                      Account name
+                      8 bytes.
+                      Account name, limited to 65 UTF-8 bytes.
                     type: string
                   settings:
                     description: (Attributes) Account settings (see below for nested
@@ -171,7 +178,9 @@ spec:
                     type: boolean
                   type:
                     description: |-
-                      (String, Deprecated) Available values: "standard", "enterprise".
+                      serve customers, use standard. for enterprise customers, use enterprise.
+                      Available values: "standard", "enterprise".
+                      the type of account being created. For self-serve customers, use standard. for enterprise customers, use enterprise.
                       Available values: "standard", "enterprise".
                     type: string
                   unit:
@@ -288,6 +297,32 @@ spec:
                   id:
                     description: (String) Identifier
                     type: string
+                  legacyFlags:
+                    description: (Attributes) Legacy account flags. (see below for
+                      nested schema)
+                    properties:
+                      enterpriseZoneQuota:
+                        description: (Attributes) Enterprise zone quota for standard
+                          and enterprise accounts. Accounts without a quota have a
+                          maximum of 0. (see below for nested schema)
+                        properties:
+                          available:
+                            description: |-
+                              (Number) Number of additional Enterprise zones available. Returns 0 if the quota is not allocated or is exhausted.
+                              Number of additional Enterprise zones available. Returns 0 if the quota is not allocated or is exhausted.
+                            type: number
+                          current:
+                            description: |-
+                              (Number) Current number of Enterprise zones.
+                              Current number of Enterprise zones.
+                            type: number
+                          maximum:
+                            description: |-
+                              (Number) Maximum number of Enterprise zones allowed.
+                              Maximum number of Enterprise zones allowed.
+                            type: number
+                        type: object
+                    type: object
                   managedBy:
                     description: (Attributes) Parent container details (see below
                       for nested schema)
@@ -302,11 +337,21 @@ spec:
                           (String) Name of the parent Organization, if one exists
                           Name of the parent Organization, if one exists
                         type: string
+                      rootOrgId:
+                        description: |-
+                          (String) ID of the root Organization, if one exists
+                          ID of the root Organization, if one exists
+                        type: string
+                      shouldDisplayParentOrgs:
+                        description: |-
+                          (Boolean) Indicates whether the parent Organization hierarchy should be displayed
+                          Indicates whether the parent Organization hierarchy should be displayed
+                        type: boolean
                     type: object
                   name:
                     description: |-
-                      (String) Account name
-                      Account name
+                      8 bytes.
+                      Account name, limited to 65 UTF-8 bytes.
                     type: string
                   settings:
                     description: (Attributes) Account settings (see below for nested
@@ -331,7 +376,9 @@ spec:
                     type: boolean
                   type:
                     description: |-
-                      (String, Deprecated) Available values: "standard", "enterprise".
+                      serve customers, use standard. for enterprise customers, use enterprise.
+                      Available values: "standard", "enterprise".
+                      the type of account being created. For self-serve customers, use standard. for enterprise customers, use enterprise.
                       Available values: "standard", "enterprise".
                     type: string
                   unit:

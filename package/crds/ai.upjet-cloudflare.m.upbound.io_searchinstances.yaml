@@ -3,7 +3,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.20.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: searchinstances.ai.upjet-cloudflare.m.upbound.io
 spec:
   group: ai.upjet-cloudflare.m.upbound.io
@@ -116,9 +116,20 @@ spec:
                     type: object
                   indexingOptions:
                     properties:
+                      fileSummary:
+                        description: 'Generates a per-file summary, topics, and keywords
+                          during indexing for text files and media transcripts of
+                          at least three chunks. The summary and keywords are stored
+                          as the item''s context metadata (a context you set is kept),
+                          and the topics are added to chunk context headers where
+                          they fit. Best effort: a file whose summary fails is indexed
+                          without one. The model calls are billed to your account
+                          through the instance''s AI Gateway. Changing this triggers
+                          a full re-index. Defaults to false.'
+                        type: boolean
                       keywordTokenizer:
                         description: |-
-                          Tokenizer used for keyword search indexing. porter provides word-level tokenization with Porter stemming (good for natural language queries). trigram enables character-level substring matching (good for partial matches, code, identifiers). Changing this triggers a full re-index. Defaults to porter.
+                          Tokenizer used for keyword search indexing. porter provides word-level tokenization with Porter stemming (good for natural language queries). trigram enables character-level substring matching (good for partial matches, code, identifiers). Changing this rebuilds the keyword index and triggers a full re-index. Defaults to porter on create; on update, omitting it keeps the current tokenizer.
                           Available values: "porter", "trigram".
                         type: string
                       useOcr:
@@ -143,6 +154,8 @@ spec:
                       workerDomain:
                         type: string
                     type: object
+                  namespace:
+                    type: string
                   paused:
                     type: boolean
                   publicEndpointParams:
@@ -155,7 +168,7 @@ spec:
                         properties:
                           disabled:
                             description: Disable chat completions endpoint for this
-                              public endpoint
+                              public endpoint.
                             type: boolean
                         type: object
                       customDomains:
@@ -182,7 +195,7 @@ spec:
                           description:
                             type: string
                           disabled:
-                            description: Disable MCP endpoint for this public endpoint
+                            description: Disable MCP endpoint for this public endpoint.
                             type: boolean
                         type: object
                       rateLimit:
@@ -198,7 +211,7 @@ spec:
                       searchEndpoint:
                         properties:
                           disabled:
-                            description: Disable search endpoint for this public endpoint
+                            description: Disable search endpoint for this public endpoint.
                             type: boolean
                         type: object
                     type: object
@@ -227,7 +240,7 @@ spec:
                         type: array
                       keywordMatchMode:
                         description: |-
-                          Controls which documents are candidates for BM25 scoring. 'and' restricts candidates to documents containing all query terms; 'or' includes any document containing at least one term, ranked by BM25 relevance. When omitted on an update, the existing stored value is preserved; when never set, search falls back to 'and'.
+                          Controls which documents become candidates for BM25 scoring. 'and' restricts candidates to documents containing all query terms; 'or' includes any document containing at least one term and ranks results according to BM25 relevance. When omitted on an update, the existing stored value stays unchanged; when never set, search falls back to 'and'.
                           Available values: "and", "or".
                         type: string
                     type: object
@@ -239,17 +252,43 @@ spec:
                   rewriteQuery:
                     type: boolean
                   scoreThreshold:
+                    description: Minimum similarity score a chunk must reach to be
+                      returned. Defaults to 0.4.
                     type: number
                   source:
+                    description: The R2 bucket name for r2, the website URL for web-crawler,
+                      or the D1 database ID (UUID) for d1. A d1 instance also requires
+                      token_id, and the token needs D1 Read permission. The d1 database
+                      cannot be changed after creation.
                     type: string
                   sourceParams:
                     properties:
+                      d1:
+                        properties:
+                          query:
+                            description: Read-only SELECT query run against the D1
+                              database. It must return an `id` column that uniquely
+                              identifies each row. Columns named `title` and `content`
+                              set the document title and body, and up to 5 `meta_*`
+                              columns become filterable custom metadata; any other
+                              column is indexed as a labelled field. Every sync reads
+                              the full result, up to 100,000 rows, with the instance's
+                              token, and those reads count against your D1 usage.
+                              Leading and trailing whitespace is trimmed before the
+                              query is stored.
+                            type: string
+                          template:
+                            description: |-
+                              How each row is rendered into the indexed document: labelled renders the title, the labelled fields, then the content; content_only renders the title and content (labelled fields only when there is no content); key_value renders every column as name: value; json renders every column as a JSON object.
+                              Available values: "labelled", "content_only", "key_value", "json".
+                            type: string
+                        type: object
                       excludeItems:
                         description: 'List of path patterns to exclude. Uses micromatch
                           glob syntax: * matches within a path segment, ** matches
                           across path segments (e.g., /admin/** matches /admin/users
-                          and /admin/settings/advanced). Most accounts are limited
-                          to 10 rules; contact support to raise it.'
+                          and /admin/settings/advanced). Most accounts have a limit
+                          of 10 rules; contact support to raise it.'
                         items:
                           type: string
                         type: array
@@ -257,7 +296,7 @@ spec:
                         description: 'List of path patterns to include. Uses micromatch
                           glob syntax: * matches within a path segment, ** matches
                           across path segments (e.g., /blog/** matches /blog/post
-                          and /blog/2024/post). Most accounts are limited to 10 rules;
+                          and /blog/2024/post). Most accounts have a limit of 10 rules;
                           contact support to raise it.'
                         items:
                           type: string
@@ -276,8 +315,8 @@ spec:
                                 type: number
                               includeExternalLinks:
                                 description: Follow links that point outside the source
-                                  domain. Must stay `false` — discover crawls are
-                                  restricted to the zone you own.
+                                  domain. Must stay `false` because discover crawls
+                                  only cover the zone you own.
                                 type: boolean
                               includeSubdomains:
                                 description: Follow links to subdomains of the source
@@ -298,6 +337,11 @@ spec:
                             type: object
                           parseOptions:
                             properties:
+                              browserRenderingWaitUntil:
+                                description: |-
+                                  Page load event Browser Rendering waits for before capturing content. Defaults to `networkidle2` when omitted. Use `load` or `domcontentloaded` for pages that keep network connections open and never reach network idle. Ignored when `use_browser_rendering` is false.
+                                  Available values: "load", "domcontentloaded", "networkidle0", "networkidle2".
+                                type: string
                               contentSelector:
                                 items:
                                   properties:
@@ -307,12 +351,12 @@ spec:
                                         * matches within a segment, ** crosses directories.'
                                       type: string
                                     selector:
-                                      description: CSS selector to extract content
-                                        from pages matching the path pattern. Must
-                                        not contain disallowed characters (;, `, $,
-                                        {, }, \). Must target a single element; if
-                                        multiple elements match, the selector is ignored
-                                        and the full page is used.
+                                      description: 'CSS selector to extract content
+                                        from pages matching the path pattern. Disallowed
+                                        characters: ;, `, $, {, }, \. Must target
+                                        a single element; if multiple elements match,
+                                        the crawler ignores the selector and uses
+                                        the full page.'
                                       type: string
                                   type: object
                                 type: array
@@ -320,9 +364,10 @@ spec:
                                 additionalProperties:
                                   type: string
                                 description: Up to 5 custom HTTP headers sent with
-                                  each crawl request. Names must be RFC-7230 token
-                                  characters (no spaces, colons, or control characters);
-                                  values must be HTAB + printable ASCII (no CR/LF).
+                                  each crawl request. Names must use RFC-7230 token
+                                  characters, excluding spaces, colons, and control
+                                  characters. Values must use HTAB and printable ASCII
+                                  only, excluding CR and LF.
                                 type: object
                                 x-kubernetes-map-type: granular
                               includeImages:
@@ -338,23 +383,31 @@ spec:
                             type: object
                           parseType:
                             description: |-
-                              How URLs are discovered. 'sitemap' reads XML sitemaps; 'discover' follows links recursively and requires the source to be a Verified zone on this account.
+                              How the crawler finds URLs. 'sitemap' reads XML sitemaps; 'discover' follows links recursively and requires the source to belong to a Verified zone on this account.
                               Available values: "sitemap", "discover".
                             type: string
                         type: object
                     type: object
                   summarization:
+                    description: Deprecated and ignored during indexing and search;
+                      changing it still re-indexes existing files on the next sync.
+                      Use indexing_options.file_summary instead.
                     type: boolean
                   summarizationModel:
+                    description: Deprecated and ignored during indexing and search;
+                      changing it still re-indexes existing files on the next sync.
+                      Use indexing_options.file_summary instead.
                     type: string
                   syncInterval:
                     description: |-
-                      Interval between automatic syncs, in seconds. Allowed values: 900 (15min), 1800 (30min), 3600 (1h), 7200 (2h), 14400 (4h), 21600 (6h), 43200 (12h), 86400 (24h).
+                      Interval between automatic syncs, in seconds. Allowed values: 900 (15min), 1800 (30min), 3600 (1h), 7200 (2h), 14400 (4h), 21600 (6h), 43200 (12h), 86400 (24h). Defaults to 86400 (24h).
                       Available values: 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400.
                     type: number
                   systemPromptAisearch:
                     type: string
                   systemPromptIndexSummarization:
+                    description: Deprecated and has no effect. Use indexing_options.file_summary
+                      instead.
                     type: string
                   systemPromptRewriteQuery:
                     type: string
@@ -362,8 +415,8 @@ spec:
                     type: string
                   type:
                     description: |-
-                      Source type. When omitted or null with a non-blank source, HTTP(S) URLs infer web-crawler and existing R2 bucket names infer r2. A missing or blank source without a type uses managed upload-only storage.
-                      Available values: "r2", "web-crawler".
+                      Source type. When omitted or null with a non-blank source, HTTP(S) URLs infer web-crawler and existing R2 bucket names infer r2. A missing or blank source without a type uses managed upload-only storage. d1 is never inferred; it indexes the rows returned by source_params.d1.query.
+                      Available values: "r2", "web-crawler", "d1".
                     type: string
                 type: object
               initProvider:
@@ -436,9 +489,20 @@ spec:
                     type: object
                   indexingOptions:
                     properties:
+                      fileSummary:
+                        description: 'Generates a per-file summary, topics, and keywords
+                          during indexing for text files and media transcripts of
+                          at least three chunks. The summary and keywords are stored
+                          as the item''s context metadata (a context you set is kept),
+                          and the topics are added to chunk context headers where
+                          they fit. Best effort: a file whose summary fails is indexed
+                          without one. The model calls are billed to your account
+                          through the instance''s AI Gateway. Changing this triggers
+                          a full re-index. Defaults to false.'
+                        type: boolean
                       keywordTokenizer:
                         description: |-
-                          Tokenizer used for keyword search indexing. porter provides word-level tokenization with Porter stemming (good for natural language queries). trigram enables character-level substring matching (good for partial matches, code, identifiers). Changing this triggers a full re-index. Defaults to porter.
+                          Tokenizer used for keyword search indexing. porter provides word-level tokenization with Porter stemming (good for natural language queries). trigram enables character-level substring matching (good for partial matches, code, identifiers). Changing this rebuilds the keyword index and triggers a full re-index. Defaults to porter on create; on update, omitting it keeps the current tokenizer.
                           Available values: "porter", "trigram".
                         type: string
                       useOcr:
@@ -463,6 +527,8 @@ spec:
                       workerDomain:
                         type: string
                     type: object
+                  namespace:
+                    type: string
                   paused:
                     type: boolean
                   publicEndpointParams:
@@ -475,7 +541,7 @@ spec:
                         properties:
                           disabled:
                             description: Disable chat completions endpoint for this
-                              public endpoint
+                              public endpoint.
                             type: boolean
                         type: object
                       customDomains:
@@ -502,7 +568,7 @@ spec:
                           description:
                             type: string
                           disabled:
-                            description: Disable MCP endpoint for this public endpoint
+                            description: Disable MCP endpoint for this public endpoint.
                             type: boolean
                         type: object
                       rateLimit:
@@ -518,7 +584,7 @@ spec:
                       searchEndpoint:
                         properties:
                           disabled:
-                            description: Disable search endpoint for this public endpoint
+                            description: Disable search endpoint for this public endpoint.
                             type: boolean
                         type: object
                     type: object
@@ -547,7 +613,7 @@ spec:
                         type: array
                       keywordMatchMode:
                         description: |-
-                          Controls which documents are candidates for BM25 scoring. 'and' restricts candidates to documents containing all query terms; 'or' includes any document containing at least one term, ranked by BM25 relevance. When omitted on an update, the existing stored value is preserved; when never set, search falls back to 'and'.
+                          Controls which documents become candidates for BM25 scoring. 'and' restricts candidates to documents containing all query terms; 'or' includes any document containing at least one term and ranks results according to BM25 relevance. When omitted on an update, the existing stored value stays unchanged; when never set, search falls back to 'and'.
                           Available values: "and", "or".
                         type: string
                     type: object
@@ -559,17 +625,43 @@ spec:
                   rewriteQuery:
                     type: boolean
                   scoreThreshold:
+                    description: Minimum similarity score a chunk must reach to be
+                      returned. Defaults to 0.4.
                     type: number
                   source:
+                    description: The R2 bucket name for r2, the website URL for web-crawler,
+                      or the D1 database ID (UUID) for d1. A d1 instance also requires
+                      token_id, and the token needs D1 Read permission. The d1 database
+                      cannot be changed after creation.
                     type: string
                   sourceParams:
                     properties:
+                      d1:
+                        properties:
+                          query:
+                            description: Read-only SELECT query run against the D1
+                              database. It must return an `id` column that uniquely
+                              identifies each row. Columns named `title` and `content`
+                              set the document title and body, and up to 5 `meta_*`
+                              columns become filterable custom metadata; any other
+                              column is indexed as a labelled field. Every sync reads
+                              the full result, up to 100,000 rows, with the instance's
+                              token, and those reads count against your D1 usage.
+                              Leading and trailing whitespace is trimmed before the
+                              query is stored.
+                            type: string
+                          template:
+                            description: |-
+                              How each row is rendered into the indexed document: labelled renders the title, the labelled fields, then the content; content_only renders the title and content (labelled fields only when there is no content); key_value renders every column as name: value; json renders every column as a JSON object.
+                              Available values: "labelled", "content_only", "key_value", "json".
+                            type: string
+                        type: object
                       excludeItems:
                         description: 'List of path patterns to exclude. Uses micromatch
                           glob syntax: * matches within a path segment, ** matches
                           across path segments (e.g., /admin/** matches /admin/users
-                          and /admin/settings/advanced). Most accounts are limited
-                          to 10 rules; contact support to raise it.'
+                          and /admin/settings/advanced). Most accounts have a limit
+                          of 10 rules; contact support to raise it.'
                         items:
                           type: string
                         type: array
@@ -577,7 +669,7 @@ spec:
                         description: 'List of path patterns to include. Uses micromatch
                           glob syntax: * matches within a path segment, ** matches
                           across path segments (e.g., /blog/** matches /blog/post
-                          and /blog/2024/post). Most accounts are limited to 10 rules;
+                          and /blog/2024/post). Most accounts have a limit of 10 rules;
                           contact support to raise it.'
                         items:
                           type: string
@@ -596,8 +688,8 @@ spec:
                                 type: number
                               includeExternalLinks:
                                 description: Follow links that point outside the source
-                                  domain. Must stay `false` — discover crawls are
-                                  restricted to the zone you own.
+                                  domain. Must stay `false` because discover crawls
+                                  only cover the zone you own.
                                 type: boolean
                               includeSubdomains:
                                 description: Follow links to subdomains of the source
@@ -618,6 +710,11 @@ spec:
                             type: object
                           parseOptions:
                             properties:
+                              browserRenderingWaitUntil:
+                                description: |-
+                                  Page load event Browser Rendering waits for before capturing content. Defaults to `networkidle2` when omitted. Use `load` or `domcontentloaded` for pages that keep network connections open and never reach network idle. Ignored when `use_browser_rendering` is false.
+                                  Available values: "load", "domcontentloaded", "networkidle0", "networkidle2".
+                                type: string
                               contentSelector:
                                 items:
                                   properties:
@@ -627,12 +724,12 @@ spec:
                                         * matches within a segment, ** crosses directories.'
                                       type: string
                                     selector:
-                                      description: CSS selector to extract content
-                                        from pages matching the path pattern. Must
-                                        not contain disallowed characters (;, `, $,
-                                        {, }, \). Must target a single element; if
-                                        multiple elements match, the selector is ignored
-                                        and the full page is used.
+                                      description: 'CSS selector to extract content
+                                        from pages matching the path pattern. Disallowed
+                                        characters: ;, `, $, {, }, \. Must target
+                                        a single element; if multiple elements match,
+                                        the crawler ignores the selector and uses
+                                        the full page.'
                                       type: string
                                   type: object
                                 type: array
@@ -640,9 +737,10 @@ spec:
                                 additionalProperties:
                                   type: string
                                 description: Up to 5 custom HTTP headers sent with
-                                  each crawl request. Names must be RFC-7230 token
-                                  characters (no spaces, colons, or control characters);
-                                  values must be HTAB + printable ASCII (no CR/LF).
+                                  each crawl request. Names must use RFC-7230 token
+                                  characters, excluding spaces, colons, and control
+                                  characters. Values must use HTAB and printable ASCII
+                                  only, excluding CR and LF.
                                 type: object
                                 x-kubernetes-map-type: granular
                               includeImages:
@@ -658,23 +756,31 @@ spec:
                             type: object
                           parseType:
                             description: |-
-                              How URLs are discovered. 'sitemap' reads XML sitemaps; 'discover' follows links recursively and requires the source to be a Verified zone on this account.
+                              How the crawler finds URLs. 'sitemap' reads XML sitemaps; 'discover' follows links recursively and requires the source to belong to a Verified zone on this account.
                               Available values: "sitemap", "discover".
                             type: string
                         type: object
                     type: object
                   summarization:
+                    description: Deprecated and ignored during indexing and search;
+                      changing it still re-indexes existing files on the next sync.
+                      Use indexing_options.file_summary instead.
                     type: boolean
                   summarizationModel:
+                    description: Deprecated and ignored during indexing and search;
+                      changing it still re-indexes existing files on the next sync.
+                      Use indexing_options.file_summary instead.
                     type: string
                   syncInterval:
                     description: |-
-                      Interval between automatic syncs, in seconds. Allowed values: 900 (15min), 1800 (30min), 3600 (1h), 7200 (2h), 14400 (4h), 21600 (6h), 43200 (12h), 86400 (24h).
+                      Interval between automatic syncs, in seconds. Allowed values: 900 (15min), 1800 (30min), 3600 (1h), 7200 (2h), 14400 (4h), 21600 (6h), 43200 (12h), 86400 (24h). Defaults to 86400 (24h).
                       Available values: 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400.
                     type: number
                   systemPromptAisearch:
                     type: string
                   systemPromptIndexSummarization:
+                    description: Deprecated and has no effect. Use indexing_options.file_summary
+                      instead.
                     type: string
                   systemPromptRewriteQuery:
                     type: string
@@ -682,8 +788,8 @@ spec:
                     type: string
                   type:
                     description: |-
-                      Source type. When omitted or null with a non-blank source, HTTP(S) URLs infer web-crawler and existing R2 bucket names infer r2. A missing or blank source without a type uses managed upload-only storage.
-                      Available values: "r2", "web-crawler".
+                      Source type. When omitted or null with a non-blank source, HTTP(S) URLs infer web-crawler and existing R2 bucket names infer r2. A missing or blank source without a type uses managed upload-only storage. d1 is never inferred; it indexes the rows returned by source_params.d1.query.
+                      Available values: "r2", "web-crawler", "d1".
                     type: string
                 type: object
               managementPolicies:
@@ -821,9 +927,20 @@ spec:
                     type: object
                   indexingOptions:
                     properties:
+                      fileSummary:
+                        description: 'Generates a per-file summary, topics, and keywords
+                          during indexing for text files and media transcripts of
+                          at least three chunks. The summary and keywords are stored
+                          as the item''s context metadata (a context you set is kept),
+                          and the topics are added to chunk context headers where
+                          they fit. Best effort: a file whose summary fails is indexed
+                          without one. The model calls are billed to your account
+                          through the instance''s AI Gateway. Changing this triggers
+                          a full re-index. Defaults to false.'
+                        type: boolean
                       keywordTokenizer:
                         description: |-
-                          Tokenizer used for keyword search indexing. porter provides word-level tokenization with Porter stemming (good for natural language queries). trigram enables character-level substring matching (good for partial matches, code, identifiers). Changing this triggers a full re-index. Defaults to porter.
+                          Tokenizer used for keyword search indexing. porter provides word-level tokenization with Porter stemming (good for natural language queries). trigram enables character-level substring matching (good for partial matches, code, identifiers). Changing this rebuilds the keyword index and triggers a full re-index. Defaults to porter on create; on update, omitting it keeps the current tokenizer.
                           Available values: "porter", "trigram".
                         type: string
                       useOcr:
@@ -870,7 +987,7 @@ spec:
                         properties:
                           disabled:
                             description: Disable chat completions endpoint for this
-                              public endpoint
+                              public endpoint.
                             type: boolean
                         type: object
                       customDomains:
@@ -897,7 +1014,7 @@ spec:
                           description:
                             type: string
                           disabled:
-                            description: Disable MCP endpoint for this public endpoint
+                            description: Disable MCP endpoint for this public endpoint.
                             type: boolean
                         type: object
                       rateLimit:
@@ -913,7 +1030,7 @@ spec:
                       searchEndpoint:
                         properties:
                           disabled:
-                            description: Disable search endpoint for this public endpoint
+                            description: Disable search endpoint for this public endpoint.
                             type: boolean
                         type: object
                     type: object
@@ -942,7 +1059,7 @@ spec:
                         type: array
                       keywordMatchMode:
                         description: |-
-                          Controls which documents are candidates for BM25 scoring. 'and' restricts candidates to documents containing all query terms; 'or' includes any document containing at least one term, ranked by BM25 relevance. When omitted on an update, the existing stored value is preserved; when never set, search falls back to 'and'.
+                          Controls which documents become candidates for BM25 scoring. 'and' restricts candidates to documents containing all query terms; 'or' includes any document containing at least one term and ranks results according to BM25 relevance. When omitted on an update, the existing stored value stays unchanged; when never set, search falls back to 'and'.
                           Available values: "and", "or".
                         type: string
                     type: object
@@ -954,17 +1071,43 @@ spec:
                   rewriteQuery:
                     type: boolean
                   scoreThreshold:
+                    description: Minimum similarity score a chunk must reach to be
+                      returned. Defaults to 0.4.
                     type: number
                   source:
+                    description: The R2 bucket name for r2, the website URL for web-crawler,
+                      or the D1 database ID (UUID) for d1. A d1 instance also requires
+                      token_id, and the token needs D1 Read permission. The d1 database
+                      cannot be changed after creation.
                     type: string
                   sourceParams:
                     properties:
+                      d1:
+                        properties:
+                          query:
+                            description: Read-only SELECT query run against the D1
+                              database. It must return an `id` column that uniquely
+                              identifies each row. Columns named `title` and `content`
+                              set the document title and body, and up to 5 `meta_*`
+                              columns become filterable custom metadata; any other
+                              column is indexed as a labelled field. Every sync reads
+                              the full result, up to 100,000 rows, with the instance's
+                              token, and those reads count against your D1 usage.
+                              Leading and trailing whitespace is trimmed before the
+                              query is stored.
+                            type: string
+                          template:
+                            description: |-
+                              How each row is rendered into the indexed document: labelled renders the title, the labelled fields, then the content; content_only renders the title and content (labelled fields only when there is no content); key_value renders every column as name: value; json renders every column as a JSON object.
+                              Available values: "labelled", "content_only", "key_value", "json".
+                            type: string
+                        type: object
                       excludeItems:
                         description: 'List of path patterns to exclude. Uses micromatch
                           glob syntax: * matches within a path segment, ** matches
                           across path segments (e.g., /admin/** matches /admin/users
-                          and /admin/settings/advanced). Most accounts are limited
-                          to 10 rules; contact support to raise it.'
+                          and /admin/settings/advanced). Most accounts have a limit
+                          of 10 rules; contact support to raise it.'
                         items:
                           type: string
                         type: array
@@ -972,7 +1115,7 @@ spec:
                         description: 'List of path patterns to include. Uses micromatch
                           glob syntax: * matches within a path segment, ** matches
                           across path segments (e.g., /blog/** matches /blog/post
-                          and /blog/2024/post). Most accounts are limited to 10 rules;
+                          and /blog/2024/post). Most accounts have a limit of 10 rules;
                           contact support to raise it.'
                         items:
                           type: string
@@ -991,8 +1134,8 @@ spec:
                                 type: number
                               includeExternalLinks:
                                 description: Follow links that point outside the source
-                                  domain. Must stay `false` — discover crawls are
-                                  restricted to the zone you own.
+                                  domain. Must stay `false` because discover crawls
+                                  only cover the zone you own.
                                 type: boolean
                               includeSubdomains:
                                 description: Follow links to subdomains of the source
@@ -1013,6 +1156,11 @@ spec:
                             type: object
                           parseOptions:
                             properties:
+                              browserRenderingWaitUntil:
+                                description: |-
+                                  Page load event Browser Rendering waits for before capturing content. Defaults to `networkidle2` when omitted. Use `load` or `domcontentloaded` for pages that keep network connections open and never reach network idle. Ignored when `use_browser_rendering` is false.
+                                  Available values: "load", "domcontentloaded", "networkidle0", "networkidle2".
+                                type: string
                               contentSelector:
                                 items:
                                   properties:
@@ -1022,12 +1170,12 @@ spec:
                                         * matches within a segment, ** crosses directories.'
                                       type: string
                                     selector:
-                                      description: CSS selector to extract content
-                                        from pages matching the path pattern. Must
-                                        not contain disallowed characters (;, `, $,
-                                        {, }, \). Must target a single element; if
-                                        multiple elements match, the selector is ignored
-                                        and the full page is used.
+                                      description: 'CSS selector to extract content
+                                        from pages matching the path pattern. Disallowed
+                                        characters: ;, `, $, {, }, \. Must target
+                                        a single element; if multiple elements match,
+                                        the crawler ignores the selector and uses
+                                        the full page.'
                                       type: string
                                   type: object
                                 type: array
@@ -1035,9 +1183,10 @@ spec:
                                 additionalProperties:
                                   type: string
                                 description: Up to 5 custom HTTP headers sent with
-                                  each crawl request. Names must be RFC-7230 token
-                                  characters (no spaces, colons, or control characters);
-                                  values must be HTAB + printable ASCII (no CR/LF).
+                                  each crawl request. Names must use RFC-7230 token
+                                  characters, excluding spaces, colons, and control
+                                  characters. Values must use HTAB and printable ASCII
+                                  only, excluding CR and LF.
                                 type: object
                                 x-kubernetes-map-type: granular
                               includeImages:
@@ -1053,7 +1202,7 @@ spec:
                             type: object
                           parseType:
                             description: |-
-                              How URLs are discovered. 'sitemap' reads XML sitemaps; 'discover' follows links recursively and requires the source to be a Verified zone on this account.
+                              How the crawler finds URLs. 'sitemap' reads XML sitemaps; 'discover' follows links recursively and requires the source to belong to a Verified zone on this account.
                               Available values: "sitemap", "discover".
                             type: string
                         type: object
@@ -1061,17 +1210,25 @@ spec:
                   status:
                     type: string
                   summarization:
+                    description: Deprecated and ignored during indexing and search;
+                      changing it still re-indexes existing files on the next sync.
+                      Use indexing_options.file_summary instead.
                     type: boolean
                   summarizationModel:
+                    description: Deprecated and ignored during indexing and search;
+                      changing it still re-indexes existing files on the next sync.
+                      Use indexing_options.file_summary instead.
                     type: string
                   syncInterval:
                     description: |-
-                      Interval between automatic syncs, in seconds. Allowed values: 900 (15min), 1800 (30min), 3600 (1h), 7200 (2h), 14400 (4h), 21600 (6h), 43200 (12h), 86400 (24h).
+                      Interval between automatic syncs, in seconds. Allowed values: 900 (15min), 1800 (30min), 3600 (1h), 7200 (2h), 14400 (4h), 21600 (6h), 43200 (12h), 86400 (24h). Defaults to 86400 (24h).
                       Available values: 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400.
                     type: number
                   systemPromptAisearch:
                     type: string
                   systemPromptIndexSummarization:
+                    description: Deprecated and has no effect. Use indexing_options.file_summary
+                      instead.
                     type: string
                   systemPromptRewriteQuery:
                     type: string
@@ -1079,8 +1236,8 @@ spec:
                     type: string
                   type:
                     description: |-
-                      Source type. When omitted or null with a non-blank source, HTTP(S) URLs infer web-crawler and existing R2 bucket names infer r2. A missing or blank source without a type uses managed upload-only storage.
-                      Available values: "r2", "web-crawler".
+                      Source type. When omitted or null with a non-blank source, HTTP(S) URLs infer web-crawler and existing R2 bucket names infer r2. A missing or blank source without a type uses managed upload-only storage. d1 is never inferred; it indexes the rows returned by source_params.d1.query.
+                      Available values: "r2", "web-crawler", "d1".
                     type: string
                 type: object
               conditions:

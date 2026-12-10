@@ -3,7 +3,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.20.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: trustaccessgroups.zero.upjet-cloudflare.upbound.io
 spec:
   group: zero.upjet-cloudflare.upbound.io
@@ -35,8 +35,9 @@ spec:
     schema:
       openAPIV3Schema:
         description: 'TrustAccessGroup is the Schema for the TrustAccessGroups API.
-          Accepted Permissions Access: Organizations, Identity Providers, and Groups
-          ReadAccess: Organizations, Identity Providers, and Groups Write'
+          Accepted Permissions Access: Groups ReadAccess: Groups WriteAccess: Organizations,
+          Identity Providers, and Groups ReadAccess: Organizations, Identity Providers,
+          and Groups WriteZero Trust ReadZero Trust Write'
         properties:
           apiVersion:
             description: |-
@@ -433,6 +434,20 @@ spec:
                                 The ID of a Service Token.
                               type: string
                           type: object
+                        serviceTokenTag:
+                          description: (Attributes) (see below for nested schema)
+                          properties:
+                            key:
+                              description: |-
+                                sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                                The tag key to match. Keys are case-sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                              type: string
+                            value:
+                              description: |-
+                                sensitive, preserve whitespace, and must not contain NUL characters.
+                                The tag value to match. Values are case-sensitive, preserve whitespace, and must not contain NUL characters.
+                              type: string
+                          type: object
                         userRiskScore:
                           description: (Attributes) (see below for nested schema)
                           properties:
@@ -724,6 +739,20 @@ spec:
                               description: |-
                                 (String) The ID of a Service Token.
                                 The ID of a Service Token.
+                              type: string
+                          type: object
+                        serviceTokenTag:
+                          description: (Attributes) (see below for nested schema)
+                          properties:
+                            key:
+                              description: |-
+                                sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                                The tag key to match. Keys are case-sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                              type: string
+                            value:
+                              description: |-
+                                sensitive, preserve whitespace, and must not contain NUL characters.
+                                The tag value to match. Values are case-sensitive, preserve whitespace, and must not contain NUL characters.
                               type: string
                           type: object
                         userRiskScore:
@@ -1027,6 +1056,20 @@ spec:
                               description: |-
                                 (String) The ID of a Service Token.
                                 The ID of a Service Token.
+                              type: string
+                          type: object
+                        serviceTokenTag:
+                          description: (Attributes) (see below for nested schema)
+                          properties:
+                            key:
+                              description: |-
+                                sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                                The tag key to match. Keys are case-sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                              type: string
+                            value:
+                              description: |-
+                                sensitive, preserve whitespace, and must not contain NUL characters.
+                                The tag value to match. Values are case-sensitive, preserve whitespace, and must not contain NUL characters.
                               type: string
                           type: object
                         userRiskScore:
@@ -1420,6 +1463,20 @@ spec:
                                 The ID of a Service Token.
                               type: string
                           type: object
+                        serviceTokenTag:
+                          description: (Attributes) (see below for nested schema)
+                          properties:
+                            key:
+                              description: |-
+                                sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                                The tag key to match. Keys are case-sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                              type: string
+                            value:
+                              description: |-
+                                sensitive, preserve whitespace, and must not contain NUL characters.
+                                The tag value to match. Values are case-sensitive, preserve whitespace, and must not contain NUL characters.
+                              type: string
+                          type: object
                         userRiskScore:
                           description: (Attributes) (see below for nested schema)
                           properties:
@@ -1711,6 +1768,20 @@ spec:
                               description: |-
                                 (String) The ID of a Service Token.
                                 The ID of a Service Token.
+                              type: string
+                          type: object
+                        serviceTokenTag:
+                          description: (Attributes) (see below for nested schema)
+                          properties:
+                            key:
+                              description: |-
+                                sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                                The tag key to match. Keys are case-sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                              type: string
+                            value:
+                              description: |-
+                                sensitive, preserve whitespace, and must not contain NUL characters.
+                                The tag value to match. Values are case-sensitive, preserve whitespace, and must not contain NUL characters.
                               type: string
                           type: object
                         userRiskScore:
@@ -2014,6 +2085,20 @@ spec:
                               description: |-
                                 (String) The ID of a Service Token.
                                 The ID of a Service Token.
+                              type: string
+                          type: object
+                        serviceTokenTag:
+                          description: (Attributes) (see below for nested schema)
+                          properties:
+                            key:
+                              description: |-
+                                sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                                The tag key to match. Keys are case-sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                              type: string
+                            value:
+                              description: |-
+                                sensitive, preserve whitespace, and must not contain NUL characters.
+                                The tag value to match. Values are case-sensitive, preserve whitespace, and must not contain NUL characters.
                               type: string
                           type: object
                         userRiskScore:
@@ -2420,6 +2505,20 @@ spec:
                                 The ID of a Service Token.
                               type: string
                           type: object
+                        serviceTokenTag:
+                          description: (Attributes) (see below for nested schema)
+                          properties:
+                            key:
+                              description: |-
+                                sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                                The tag key to match. Keys are case-sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                              type: string
+                            value:
+                              description: |-
+                                sensitive, preserve whitespace, and must not contain NUL characters.
+                                The tag value to match. Values are case-sensitive, preserve whitespace, and must not contain NUL characters.
+                              type: string
+                          type: object
                         userRiskScore:
                           description: (Attributes) (see below for nested schema)
                           properties:
@@ -2714,6 +2813,20 @@ spec:
                               description: |-
                                 (String) The ID of a Service Token.
                                 The ID of a Service Token.
+                              type: string
+                          type: object
+                        serviceTokenTag:
+                          description: (Attributes) (see below for nested schema)
+                          properties:
+                            key:
+                              description: |-
+                                sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                                The tag key to match. Keys are case-sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                              type: string
+                            value:
+                              description: |-
+                                sensitive, preserve whitespace, and must not contain NUL characters.
+                                The tag value to match. Values are case-sensitive, preserve whitespace, and must not contain NUL characters.
                               type: string
                           type: object
                         userRiskScore:
@@ -3017,6 +3130,20 @@ spec:
                               description: |-
                                 (String) The ID of a Service Token.
                                 The ID of a Service Token.
+                              type: string
+                          type: object
+                        serviceTokenTag:
+                          description: (Attributes) (see below for nested schema)
+                          properties:
+                            key:
+                              description: |-
+                                sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                                The tag key to match. Keys are case-sensitive and may contain Unicode letters and digits, underscores, periods, and hyphens.
+                              type: string
+                            value:
+                              description: |-
+                                sensitive, preserve whitespace, and must not contain NUL characters.
+                                The tag value to match. Values are case-sensitive, preserve whitespace, and must not contain NUL characters.
                               type: string
                           type: object
                         userRiskScore:

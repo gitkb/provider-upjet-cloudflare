@@ -104,6 +104,12 @@ type WorkflowInitParameters struct {
 	// (Attributes) Default retention applied to instances of this version when they do not set their own retention. (see below for nested schema)
 	DefaultRetention *DefaultRetentionInitParameters `json:"defaultRetention,omitempty" tf:"default_retention,omitempty"`
 
+	// (String) Jurisdiction where instances of this workflow run and store data. Can only be set when the workflow is created and cannot be changed afterwards; omit it to keep the existing jurisdiction.
+	// Available values: "eu", "fedramp", "us".
+	// Jurisdiction where instances of this workflow run and store data. Can only be set when the workflow is created and cannot be changed afterwards; omit it to keep the existing jurisdiction.
+	// Available values: "eu", "fedramp", "us".
+	Jurisdiction *string `json:"jurisdiction,omitempty" tf:"jurisdiction,omitempty"`
+
 	// (Attributes) (see below for nested schema)
 	Limits *WorkflowLimitsInitParameters `json:"limits,omitempty" tf:"limits,omitempty"`
 
@@ -163,6 +169,12 @@ type WorkflowObservation struct {
 	// (Number)
 	IsDeleted *float64 `json:"isDeleted,omitempty" tf:"is_deleted,omitempty"`
 
+	// (String) Jurisdiction where instances of this workflow run and store data. Can only be set when the workflow is created and cannot be changed afterwards; omit it to keep the existing jurisdiction.
+	// Available values: "eu", "fedramp", "us".
+	// Jurisdiction where instances of this workflow run and store data. Can only be set when the workflow is created and cannot be changed afterwards; omit it to keep the existing jurisdiction.
+	// Available values: "eu", "fedramp", "us".
+	Jurisdiction *string `json:"jurisdiction,omitempty" tf:"jurisdiction,omitempty"`
+
 	// (Attributes) (see below for nested schema)
 	Limits *WorkflowLimitsObservation `json:"limits,omitempty" tf:"limits,omitempty"`
 
@@ -213,6 +225,13 @@ type WorkflowParameters struct {
 	// +kubebuilder:validation:Optional
 	DefaultRetention *DefaultRetentionParameters `json:"defaultRetention,omitempty" tf:"default_retention,omitempty"`
 
+	// (String) Jurisdiction where instances of this workflow run and store data. Can only be set when the workflow is created and cannot be changed afterwards; omit it to keep the existing jurisdiction.
+	// Available values: "eu", "fedramp", "us".
+	// Jurisdiction where instances of this workflow run and store data. Can only be set when the workflow is created and cannot be changed afterwards; omit it to keep the existing jurisdiction.
+	// Available values: "eu", "fedramp", "us".
+	// +kubebuilder:validation:Optional
+	Jurisdiction *string `json:"jurisdiction,omitempty" tf:"jurisdiction,omitempty"`
+
 	// (Attributes) (see below for nested schema)
 	// +kubebuilder:validation:Optional
 	Limits *WorkflowLimitsParameters `json:"limits,omitempty" tf:"limits,omitempty"`
@@ -257,7 +276,7 @@ type WorkflowStatus struct {
 // +kubebuilder:subresource:status
 // +kubebuilder:storageversion
 
-// Workflow is the Schema for the Workflows API. Accepted Permissions Workers Scripts ReadWorkers Scripts WriteWorkers Tail Read
+// Workflow is the Schema for the Workflows API. Accepted Permissions Granular Workers Scripts ReadIndividual Workers AdminIndividual Workers Content Read-OnlyIndividual Workers EditorIndividual Workers Metadata Read-OnlyWorkers AdminWorkers Content Read-OnlyWorkers EditorWorkers Metadata Read-OnlyWorkers Scripts ReadWorkers Scripts WriteWorkers Tail Read
 // +kubebuilder:printcolumn:name="SYNCED",type="string",JSONPath=".status.conditions[?(@.type=='Synced')].status"
 // +kubebuilder:printcolumn:name="READY",type="string",JSONPath=".status.conditions[?(@.type=='Ready')].status"
 // +kubebuilder:printcolumn:name="EXTERNAL-NAME",type="string",JSONPath=".metadata.annotations.crossplane\\.io/external-name"

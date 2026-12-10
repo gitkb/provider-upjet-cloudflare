@@ -3,7 +3,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.20.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: trustorganizations.zero.upjet-cloudflare.m.upbound.io
 spec:
   group: zero.upjet-cloudflare.m.upbound.io
@@ -35,9 +35,11 @@ spec:
     schema:
       openAPIV3Schema:
         description: 'TrustOrganization is the Schema for the TrustOrganizations API.
-          Accepted Permissions Access: Organizations, Identity Providers, and Groups
+          Accepted Permissions Access: Organizations ReadAccess: Organizations RevokeAccess:
+          Organizations WriteAccess: Organizations, Identity Providers, and Groups
           ReadAccess: Organizations, Identity Providers, and Groups RevokeAccess:
-          Organizations, Identity Providers, and Groups Write'
+          Organizations, Identity Providers, and Groups WriteZero Trust ReadZero Trust
+          Write'
         properties:
           apiVersion:
             description: |-
@@ -102,6 +104,11 @@ spec:
                     items:
                       type: string
                     type: array
+                  disableEndUserAppCreation:
+                    description: |-
+                      (Boolean) Whether creation of end user applications is disabled for this organization.
+                      Whether creation of end user applications is disabled for this organization.
+                    type: boolean
                   isUiReadOnly:
                     description: |-
                       Only in the Dashboard, regardless of user permission.
@@ -332,6 +339,11 @@ spec:
                     items:
                       type: string
                     type: array
+                  disableEndUserAppCreation:
+                    description: |-
+                      (Boolean) Whether creation of end user applications is disabled for this organization.
+                      Whether creation of end user applications is disabled for this organization.
+                    type: boolean
                   isUiReadOnly:
                     description: |-
                       Only in the Dashboard, regardless of user permission.
@@ -612,6 +624,11 @@ spec:
                     items:
                       type: string
                     type: array
+                  disableEndUserAppCreation:
+                    description: |-
+                      (Boolean) Whether creation of end user applications is disabled for this organization.
+                      Whether creation of end user applications is disabled for this organization.
+                    type: boolean
                   id:
                     type: string
                   isUiReadOnly:

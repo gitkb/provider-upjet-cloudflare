@@ -53,6 +53,17 @@ func (in *ApplicationInitParameters) DeepCopyInto(out *ApplicationInitParameters
 		*out = new(DNSInitParameters)
 		(*in).DeepCopyInto(*out)
 	}
+	if in.EdgeAlpnProtocols != nil {
+		in, out := &in.EdgeAlpnProtocols, &out.EdgeAlpnProtocols
+		*out = make([]*string, len(*in))
+		for i := range *in {
+			if (*in)[i] != nil {
+				in, out := &(*in)[i], &(*out)[i]
+				*out = new(string)
+				**out = **in
+			}
+		}
+	}
 	if in.EdgeIps != nil {
 		in, out := &in.EdgeIps, &out.EdgeIps
 		*out = new(EdgeIpsInitParameters)
@@ -181,6 +192,17 @@ func (in *ApplicationObservation) DeepCopyInto(out *ApplicationObservation) {
 		*out = new(DNSObservation)
 		(*in).DeepCopyInto(*out)
 	}
+	if in.EdgeAlpnProtocols != nil {
+		in, out := &in.EdgeAlpnProtocols, &out.EdgeAlpnProtocols
+		*out = make([]*string, len(*in))
+		for i := range *in {
+			if (*in)[i] != nil {
+				in, out := &(*in)[i], &(*out)[i]
+				*out = new(string)
+				**out = **in
+			}
+		}
+	}
 	if in.EdgeIps != nil {
 		in, out := &in.EdgeIps, &out.EdgeIps
 		*out = new(EdgeIpsObservation)
@@ -224,6 +246,16 @@ func (in *ApplicationObservation) DeepCopyInto(out *ApplicationObservation) {
 	}
 	if in.OriginWorkerID != nil {
 		in, out := &in.OriginWorkerID, &out.OriginWorkerID
+		*out = new(string)
+		**out = **in
+	}
+	if in.OriginWorkerName != nil {
+		in, out := &in.OriginWorkerName, &out.OriginWorkerName
+		*out = new(string)
+		**out = **in
+	}
+	if in.OriginWorkerStatus != nil {
+		in, out := &in.OriginWorkerStatus, &out.OriginWorkerStatus
 		*out = new(string)
 		**out = **in
 	}
@@ -281,6 +313,17 @@ func (in *ApplicationParameters) DeepCopyInto(out *ApplicationParameters) {
 		in, out := &in.DNS, &out.DNS
 		*out = new(DNSParameters)
 		(*in).DeepCopyInto(*out)
+	}
+	if in.EdgeAlpnProtocols != nil {
+		in, out := &in.EdgeAlpnProtocols, &out.EdgeAlpnProtocols
+		*out = make([]*string, len(*in))
+		for i := range *in {
+			if (*in)[i] != nil {
+				in, out := &(*in)[i], &(*out)[i]
+				*out = new(string)
+				**out = **in
+			}
+		}
 	}
 	if in.EdgeIps != nil {
 		in, out := &in.EdgeIps, &out.EdgeIps

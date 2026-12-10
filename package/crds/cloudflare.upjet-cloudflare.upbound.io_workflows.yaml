@@ -3,7 +3,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.20.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: workflows.cloudflare.upjet-cloudflare.upbound.io
 spec:
   group: cloudflare.upjet-cloudflare.upbound.io
@@ -35,7 +35,10 @@ spec:
     schema:
       openAPIV3Schema:
         description: Workflow is the Schema for the Workflows API. Accepted Permissions
-          Workers Scripts ReadWorkers Scripts WriteWorkers Tail Read
+          Granular Workers Scripts ReadIndividual Workers AdminIndividual Workers
+          Content Read-OnlyIndividual Workers EditorIndividual Workers Metadata Read-OnlyWorkers
+          AdminWorkers Content Read-OnlyWorkers EditorWorkers Metadata Read-OnlyWorkers
+          Scripts ReadWorkers Scripts WriteWorkers Tail Read
         properties:
           apiVersion:
             description: |-
@@ -104,6 +107,13 @@ spec:
                           Specifies the duration in milliseconds or as a string like '5 minutes'.
                         x-kubernetes-preserve-unknown-fields: true
                     type: object
+                  jurisdiction:
+                    description: |-
+                      (String) Jurisdiction where instances of this workflow run and store data. Can only be set when the workflow is created and cannot be changed afterwards; omit it to keep the existing jurisdiction.
+                      Available values: "eu", "fedramp", "us".
+                      Jurisdiction where instances of this workflow run and store data. Can only be set when the workflow is created and cannot be changed afterwards; omit it to keep the existing jurisdiction.
+                      Available values: "eu", "fedramp", "us".
+                    type: string
                   limits:
                     description: (Attributes) (see below for nested schema)
                     properties:
@@ -171,6 +181,13 @@ spec:
                           Specifies the duration in milliseconds or as a string like '5 minutes'.
                         x-kubernetes-preserve-unknown-fields: true
                     type: object
+                  jurisdiction:
+                    description: |-
+                      (String) Jurisdiction where instances of this workflow run and store data. Can only be set when the workflow is created and cannot be changed afterwards; omit it to keep the existing jurisdiction.
+                      Available values: "eu", "fedramp", "us".
+                      Jurisdiction where instances of this workflow run and store data. Can only be set when the workflow is created and cannot be changed afterwards; omit it to keep the existing jurisdiction.
+                      Available values: "eu", "fedramp", "us".
+                    type: string
                   limits:
                     description: (Attributes) (see below for nested schema)
                     properties:
@@ -348,6 +365,13 @@ spec:
                   isDeleted:
                     description: (Number)
                     type: number
+                  jurisdiction:
+                    description: |-
+                      (String) Jurisdiction where instances of this workflow run and store data. Can only be set when the workflow is created and cannot be changed afterwards; omit it to keep the existing jurisdiction.
+                      Available values: "eu", "fedramp", "us".
+                      Jurisdiction where instances of this workflow run and store data. Can only be set when the workflow is created and cannot be changed afterwards; omit it to keep the existing jurisdiction.
+                      Available values: "eu", "fedramp", "us".
+                    type: string
                   limits:
                     description: (Attributes) (see below for nested schema)
                     properties:

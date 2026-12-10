@@ -3,7 +3,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.20.0
+    controller-gen.kubebuilder.io/version: v0.23.0
   name: retentions.logpull.upjet-cloudflare.upbound.io
 spec:
   group: logpull.upjet-cloudflare.upbound.io
@@ -35,7 +35,7 @@ spec:
     schema:
       openAPIV3Schema:
         description: Retention is the Schema for the Retentions API. Accepted Permissions
-          Logs ReadLogs Write
+          Logs ReadLogs WriteObservability ReadObservability Write
         properties:
           apiVersion:
             description: |-
