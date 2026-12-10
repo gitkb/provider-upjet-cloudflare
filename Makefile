@@ -281,10 +281,49 @@ CROSSPLANE_NAMESPACE = crossplane-system
 #   aws_secret_access_key = REDACTED'
 #   The associated `ProviderConfig`s will be named as `default` and `peer`.
 # - UPTEST_DATASOURCE_PATH (optional), please see https://github.com/crossplane/uptest#injecting-dynamic-values-and-datasource
-uptest: $(UPTEST) $(KUBECTL) $(CHAINSAW) $(CROSSPLANE_CLI)
+UPTEST_SETUP_SCRIPT ?= cluster/test/setup.sh
+
+.PHONY: uptest.prepare uptest.setup uptest.render
+uptest.prepare: $(UPTEST) $(KUBECTL) $(CHAINSAW) $(CROSSPLANE_CLI)
+
+uptest.render: uptest.prepare
+	@$(INFO) rendering automated tests
+	@KUBECTL=$(KUBECTL) CHAINSAW=$(CHAINSAW) CROSSPLANE_CLI=$(CROSSPLANE_CLI) CROSSPLANE_NAMESPACE=$(CROSSPLANE_NAMESPACE) $(UPTEST) e2e "${UPTEST_EXAMPLE_LIST}" --data-source="${UPTEST_DATASOURCE_PATH}" --setup-script= --render-only --default-conditions="Test" || $(FAIL)
+	@$(OK) rendering automated tests
+
+uptest.setup: uptest.prepare
+	@if [ -n "$(UPTEST_SETUP_SCRIPT)" ]; then \
+		KUBECTL=$(KUBECTL) CHAINSAW=$(CHAINSAW) CROSSPLANE_CLI=$(CROSSPLANE_CLI) CROSSPLANE_NAMESPACE=$(CROSSPLANE_NAMESPACE) PROJECT_NAME=$(PROJECT_NAME) bash "$(UPTEST_SETUP_SCRIPT)"; \
+	fi
+
+uptest: uptest.prepare
 	@$(INFO) running automated tests
-	@KUBECTL=$(KUBECTL) CHAINSAW=$(CHAINSAW) CROSSPLANE_CLI=$(CROSSPLANE_CLI) CROSSPLANE_NAMESPACE=$(CROSSPLANE_NAMESPACE) $(UPTEST) e2e "${UPTEST_EXAMPLE_LIST}" --data-source="${UPTEST_DATASOURCE_PATH}" --setup-script=cluster/test/setup.sh --default-conditions="Test" || $(FAIL)
+	@KUBECTL=$(KUBECTL) CHAINSAW=$(CHAINSAW) CROSSPLANE_CLI=$(CROSSPLANE_CLI) CROSSPLANE_NAMESPACE=$(CROSSPLANE_NAMESPACE) $(UPTEST) e2e "${UPTEST_EXAMPLE_LIST}" --data-source="${UPTEST_DATASOURCE_PATH}" --setup-script="$(UPTEST_SETUP_SCRIPT)" --default-conditions="Test" || $(FAIL)
 	@$(OK) running automated tests
+
+.PHONY: controlplane.context.prepare controlplane.dump.required
+controlplane.context.prepare: $(KIND) $(KUBECTL)
+	@test -n "$(KUBECONFIG)" && test -n "$(E2E_KUBE_CONTEXT)"
+	@test "$(E2E_KUBE_CONTEXT)" = "kind-$(KIND_CLUSTER_NAME)"
+	@umask 077; \
+		clusters=$$("$(KIND)" get clusters) || exit $$?; \
+		if ! printf '%s\n' "$$clusters" | grep -Fx -- "$(KIND_CLUSTER_NAME)" >/dev/null; then \
+			"$(KIND)" create cluster --name "$(KIND_CLUSTER_NAME)" --kubeconfig "$(KUBECONFIG)" || exit $$?; \
+		fi; \
+		"$(KIND)" get kubeconfig --name "$(KIND_CLUSTER_NAME)" > "$(KUBECONFIG)" || exit $$?; \
+		chmod 600 "$(KUBECONFIG)" || exit $$?; \
+		"$(KUBECTL)" --kubeconfig "$(KUBECONFIG)" config use-context "$(E2E_KUBE_CONTEXT)" || exit $$?; \
+		"$(KUBECTL)" --kubeconfig "$(KUBECONFIG)" --context "$(E2E_KUBE_CONTEXT)" cluster-info >/dev/null
+
+controlplane.dump.required: $(KUBECTL)
+	@test -n "$(KUBECONFIG)" && test -n "$(E2E_KUBE_CONTEXT)" && test -s "$(KUBECONFIG)"
+	@test "$(E2E_KUBE_CONTEXT)" = "kind-$(KIND_CLUSTER_NAME)"
+	@mkdir -p "$(CONTROLPLANE_DUMP_DIRECTORY)"
+	@status=0; \
+		"$(KUBECTL)" --kubeconfig "$(KUBECONFIG)" --context "$(E2E_KUBE_CONTEXT)" cluster-info dump --output-directory "$(CONTROLPLANE_DUMP_DIRECTORY)" --all-namespaces || status=$$?; \
+		"$(KUBECTL)" --kubeconfig "$(KUBECONFIG)" --context "$(E2E_KUBE_CONTEXT)" get crossplane --all-namespaces > "$(CONTROLPLANE_DUMP_DIRECTORY)/all-crossplane.txt" || status=$$?; \
+		"$(KUBECTL)" --kubeconfig "$(KUBECONFIG)" --context "$(E2E_KUBE_CONTEXT)" get crossplane --all-namespaces -o yaml > "$(CONTROLPLANE_DUMP_DIRECTORY)/all-crossplane.yaml" || status=$$?; \
+		exit "$$status"
 
 local-deploy: build controlplane.up local.xpkg.deploy.provider.$(PROJECT_NAME)
 	@$(INFO) running locally built provider
