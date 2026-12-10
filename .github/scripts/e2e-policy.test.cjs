@@ -4,7 +4,7 @@
 
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync} = require('node:fs');
+const {readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, statSync} = require('node:fs');
 const {join} = require('node:path');
 const {tmpdir} = require('node:os');
 const {spawnSync} = require('node:child_process');
@@ -439,7 +439,7 @@ test('actual workflow setup failures skip the measured test and report incomplet
   const setupScript = unindent(preparation.split('        run: |\n')[1]);
   const testCommand = testStep.match(/\n        run: (.+)/)[1];
   assert.equal(testCommand, 'make uptest UPTEST_SETUP_SCRIPT=');
-  assert.match(setupScript, /make uptest\.render[\s\S]*make --question uptest\.setup[\s\S]*make local-deploy\nmake uptest\.setup/);
+  assert.match(setupScript, /make uptest\.render[\s\S]*for target in uptest\.setup controlplane\.dump\.required[\s\S]*make --question "\$target"[\s\S]*make local-deploy\nmake uptest\.setup/);
   assert.doesNotMatch(preparation, /id: uptest/);
   assert.match(preparation, /UPTEST_CLOUD_CREDENTIALS: \$\{\{ secrets\.UPTEST_CLOUD_CREDENTIALS \}\}/);
   assert.doesNotMatch(testStep, /make e2e|make local-deploy|mkdir |printf /);
@@ -453,11 +453,11 @@ test('actual workflow setup failures skip the measured test and report incomplet
   const directory = mkdtempSync(join(tmpdir(), 'e2e-policy-'));
   try {
     mkdirSync(join(directory, 'bin'));
-    writeFileSync(join(directory, 'bin/make'), '#!/bin/sh\nif [ "$1" = --question ]; then\n  echo question-uptest.setup >> "$MAKE_TRACE"\n  exit "$SETUP_TARGET_STATUS"\nfi\nfor target in "$@"; do\n  case "$target" in *=*) continue;; esac\n  echo "$target" >> "$MAKE_TRACE"\n  if [ "$target" = "$FAIL_TARGET" ]; then\n    echo "$PRIVATE_DIAGNOSTIC"\n    echo "$PRIVATE_DIAGNOSTIC" >&2\n    exit 42\n  fi\ndone\n', {mode: 0o755});
-    const prepared = ['uptest.render', 'question-uptest.setup'];
+    writeFileSync(join(directory, 'bin/make'), '#!/bin/sh\nif [ "$1" = --question ]; then\n  echo "question-$2" >> "$MAKE_TRACE"\n  exit "$SETUP_TARGET_STATUS"\nfi\nfor target in "$@"; do\n  case "$target" in *=*) continue;; esac\n  echo "$target" >> "$MAKE_TRACE"\n  if [ "$target" = "$FAIL_TARGET" ]; then\n    echo "$PRIVATE_DIAGNOSTIC"\n    echo "$PRIVATE_DIAGNOSTIC" >&2\n    exit 42\n  fi\ndone\n', {mode: 0o755});
+    const prepared = ['uptest.render', 'question-uptest.setup', 'question-controlplane.dump.required'];
     for (const [failTarget, expectedTargets, expected, credentials = 'synthetic-fixture', queryStatus = '1'] of [
       ['uptest.render', ['uptest.render'], 'error'],
-      ['', prepared, 'error', 'synthetic-fixture', '2'],
+      ['', ['uptest.render', 'question-uptest.setup'], 'error', 'synthetic-fixture', '2'],
       ['', [], 'error', ''],
       ['local-deploy', [...prepared, 'local-deploy'], 'error'],
       ['uptest.setup', [...prepared, 'local-deploy', 'uptest.setup'], 'error'],
@@ -505,7 +505,7 @@ test('workflow preparation rejects legacy capabilities before deployment', () =>
   const directory = mkdtempSync(join(tmpdir(), 'e2e-legacy-'));
   try {
     const marker = join(directory, 'deployed');
-    for (const render of ['', 'uptest.render:\n\t@true\n']) {
+    for (const render of ['', 'uptest.render:\n\t@true\n', 'uptest.render uptest.setup:\n\t@true\n']) {
       writeFileSync(join(directory, 'Makefile'), render + 'local-deploy:\n\t@touch "$(DEPLOY_MARKER)"\n');
       const result = spawnSync('bash', ['-e', '-c', script], {cwd: directory, encoding: 'utf8',
         env: {...process.env, RUNNER_TEMP: directory, DEPLOY_MARKER: marker,
@@ -513,6 +513,74 @@ test('workflow preparation rejects legacy capabilities before deployment', () =>
       assert.ifError(result.error);
       assert.notEqual(result.status, 0);
       assert.throws(() => readFileSync(marker), {code: 'ENOENT'});
+    }
+  } finally {
+    rmSync(directory, {recursive: true, force: true});
+  }
+});
+
+test('private preparation preserves the deployment umask and removes private render files', () => {
+  const workflow = readFileSync(new URL('../workflows/e2e.yaml', 'file://' + __filename), 'utf8');
+  const preparation = workflow.split('      - name: Prepare Uptest\n')[1].split('\n      - name: Run Uptest')[0];
+  const script = preparation.split('        run: |\n')[1].trimEnd().split('\n').map(line => line.slice(10)).join('\n');
+  const directory = mkdtempSync(join(tmpdir(), 'e2e-umask-'));
+  try {
+    writeFileSync(join(directory, 'Makefile'), [
+      '.PHONY: uptest.render uptest.setup controlplane.dump.required',
+      'uptest.render:\n\t@printf "%s\\n" "$$UPTEST_TEST_DIR" > "$(RENDER_TRACE)"',
+      'uptest.setup controlplane.dump.required:\n\t@true',
+      'local-deploy:\n\t@"$(NODE_BINARY)" -e \'const fs=require("node:fs");fs.closeSync(fs.openSync(process.env.BUILD_ARTIFACT,"w",0o777))\'',
+    ].join('\n'));
+    for (const mask of ['022', '002']) {
+      const binary = join(directory, 'provider-' + mask);
+      const trace = join(directory, 'render-trace');
+      const result = spawnSync('bash', ['-e', '-c', 'umask ' + mask + '\n' + script], {cwd: directory, encoding: 'utf8',
+        env: {...process.env, RUNNER_TEMP: directory, NODE_BINARY: process.execPath, BUILD_ARTIFACT: binary,
+          RENDER_TRACE: trace, UPTEST_CLOUD_CREDENTIALS: 'synthetic-fixture', UPTEST_DATASOURCE: 'fixture: value'}});
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(statSync(binary).mode & 0o777, 0o777 & ~Number.parseInt(mask, 8));
+      assert.equal(statSync(join(directory, '.work/uptest-datasource.yaml')).mode & 0o777, 0o600);
+      assert.throws(() => statSync(readFileSync(trace, 'utf8').trim()), {code: 'ENOENT'});
+    }
+  } finally {
+    rmSync(directory, {recursive: true, force: true});
+  }
+});
+
+test('required collection attempts every command and propagates real failures to the reporter', async () => {
+  const makefile = readFileSync(new URL('../../Makefile', 'file://' + __filename), 'utf8');
+  const target = makefile.slice(makefile.indexOf('controlplane.dump.required:'), makefile.indexOf('\nlocal-deploy:'));
+  const workflow = readFileSync(new URL('../workflows/e2e.yaml', 'file://' + __filename), 'utf8');
+  const dumpStep = workflow.split('      - name: Collect Cluster Dump\n')[1].split('\n      - name:')[0];
+  assert.match(dumpStep, /run: make controlplane\.dump\.required/);
+  const resultBlock = workflow.split('  result:\n')[1].split('          script: |\n')[1];
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+  const runResult = new AsyncFunction('require', 'github', 'context', 'core', 'process',
+    resultBlock.trimEnd().split('\n').map(line => line.slice(12)).join('\n'));
+  const directory = mkdtempSync(join(tmpdir(), 'e2e-dump-'));
+  try {
+    const kubectl = join(directory, 'kubectl');
+    const trace = join(directory, 'trace');
+    writeFileSync(kubectl, '#!/bin/sh\nif [ "$1" = cluster-info ]; then key=cluster; elif [ "$4" = -o ]; then key=yaml; else key=text; fi\necho "$key" >> "$COLLECT_TRACE"\nif [ "$key" = "$FAIL_COLLECTION" ]; then exit 42; fi\necho synthetic-dump\n', {mode: 0o755});
+    writeFileSync(join(directory, 'Makefile'), 'KUBECTL := ' + kubectl + '\nCONTROLPLANE_DUMP_DIRECTORY := ' + join(directory, 'dump') + '\n' + target);
+    for (const failure of ['', 'cluster', 'text', 'yaml']) {
+      writeFileSync(trace, '');
+      const collected = spawnSync('make', ['--no-print-directory', 'controlplane.dump.required'], {cwd: directory, encoding: 'utf8',
+        env: {...process.env, COLLECT_TRACE: trace, FAIL_COLLECTION: failure}});
+      assert.ifError(collected.error);
+      assert.equal(collected.status === 0, failure === '', collected.stderr);
+      assert.deepEqual(readFileSync(trace, 'utf8').trim().split('\n'), ['cluster', 'text', 'yaml']);
+      for (const testResult of ['success', 'failure']) {
+        const reports = [];
+        await runResult(() => ({report: async args => {reports.push(args); return {published: true};}}), {}, {}, {info: () => {}},
+          {env: {APPROVED_SHA: approvedSha, STATUS_CONTEXT: 'Uptest-0123456789abcdef',
+            EXECUTION_RESULT: failure || testResult === 'failure' ? 'failure' : 'success',
+            E2E_PRIVATE_EXECUTOR_RESULT: 'success', E2E_TEST_RESULT: testResult,
+            E2E_DUMP_RESULT: collected.status === 0 ? 'success' : 'failure',
+            E2E_ARTIFACT_RESULT: 'success', E2E_CLEANUP_RESULT: 'success'}});
+        assert.equal(reports[0].state, failure ? 'error' : testResult);
+      }
     }
   } finally {
     rmSync(directory, {recursive: true, force: true});

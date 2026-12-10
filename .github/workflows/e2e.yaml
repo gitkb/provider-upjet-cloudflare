@@ -147,6 +147,7 @@ jobs:
           UPTEST_UPDATE_PARAMETER: ""
         run: |
           : "${UPTEST_CLOUD_CREDENTIALS:?UPTEST_CLOUD_CREDENTIALS is required for private E2E}"
+          original_umask="$(umask)"
           umask 077
           mkdir -p .work
           printf '%s\n' "$UPTEST_DATASOURCE" > .work/uptest-datasource.yaml
@@ -156,9 +157,12 @@ jobs:
             echo '::error::Uptest preparation failed; verify the private datasource and approved examples.'
             exit 1
           fi
+          umask "$original_umask"
           # A phony target is normally out of date (exit 1); exit 2 is an error,
           # including an approved head that does not provide the setup target.
-          if make --question uptest.setup; then :; else test "$?" -eq 1; fi
+          for target in uptest.setup controlplane.dump.required; do
+            if make --question "$target"; then :; else test "$?" -eq 1; fi
+          done
           make local-deploy
           make uptest.setup
       - name: Run Uptest
@@ -173,7 +177,7 @@ jobs:
       - name: Collect Cluster Dump
         id: dump
         if: always() && steps.checkout.outcome == 'success'
-        run: make controlplane.dump
+        run: make controlplane.dump.required
       - name: Upload Cluster Dump
         id: artifact
         if: always() && steps.checkout.outcome == 'success'

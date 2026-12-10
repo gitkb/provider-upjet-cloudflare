@@ -301,6 +301,15 @@ uptest: uptest.prepare
 	@KUBECTL=$(KUBECTL) CHAINSAW=$(CHAINSAW) CROSSPLANE_CLI=$(CROSSPLANE_CLI) CROSSPLANE_NAMESPACE=$(CROSSPLANE_NAMESPACE) $(UPTEST) e2e "${UPTEST_EXAMPLE_LIST}" --data-source="${UPTEST_DATASOURCE_PATH}" --setup-script="$(UPTEST_SETUP_SCRIPT)" --default-conditions="Test" || $(FAIL)
 	@$(OK) running automated tests
 
+.PHONY: controlplane.dump.required
+controlplane.dump.required: $(KUBECTL)
+	@mkdir -p "$(CONTROLPLANE_DUMP_DIRECTORY)"
+	@status=0; \
+		"$(KUBECTL)" cluster-info dump --output-directory "$(CONTROLPLANE_DUMP_DIRECTORY)" --all-namespaces || status=$$?; \
+		"$(KUBECTL)" get crossplane --all-namespaces > "$(CONTROLPLANE_DUMP_DIRECTORY)/all-crossplane.txt" || status=$$?; \
+		"$(KUBECTL)" get crossplane --all-namespaces -o yaml > "$(CONTROLPLANE_DUMP_DIRECTORY)/all-crossplane.yaml" || status=$$?; \
+		exit "$$status"
+
 local-deploy: build controlplane.up local.xpkg.deploy.provider.$(PROJECT_NAME)
 	@$(INFO) running locally built provider
 	@$(KUBECTL) wait provider.pkg $(PROJECT_NAME) --for condition=Healthy --timeout 5m
