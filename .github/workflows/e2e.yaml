@@ -80,6 +80,9 @@ jobs:
 
   uptest:
     needs: [authorize, pending]
+    env:
+      KIND_CLUSTER_NAME: local-dev
+      E2E_KUBE_CONTEXT: kind-local-dev
     outputs:
       private_executor_result: ${{ steps.private_executor.outcome }}
       test_result: ${{ steps.uptest.outcome }}
@@ -102,6 +105,11 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Isolate the E2E kubeconfig
+        env:
+          E2E_KUBECONFIG: ${{ runner.temp }}/cloudflare-e2e-${{ github.run_id }}-${{ github.run_attempt }}.kubeconfig
+        run: |
+          printf 'KUBECONFIG=%s\n' "$E2E_KUBECONFIG" >> "$GITHUB_ENV"
       # Revalidate after acquiring the execution queue slot, including job-only
       # retries whose admission outputs and event payload retain old privacy.
       - name: Checkout trusted execution policy
@@ -160,11 +168,20 @@ jobs:
           umask "$original_umask"
           # A phony target is normally out of date (exit 1); exit 2 is an error,
           # including an approved head that does not provide the setup target.
-          for target in uptest.setup controlplane.dump.required; do
+          for target in uptest.setup controlplane.context.prepare controlplane.dump.required; do
             if make --question "$target"; then :; else test "$?" -eq 1; fi
           done
-          make local-deploy
-          make uptest.setup
+      - name: Establish the Kind test context
+        id: cluster_context
+        run: |
+          make controlplane.context.prepare KIND_CLUSTER_NAME="$KIND_CLUSTER_NAME" KUBECONFIG="$KUBECONFIG" E2E_KUBE_CONTEXT="$E2E_KUBE_CONTEXT"
+          printf 'ready=true\n' >> "$GITHUB_OUTPUT"
+      - name: Deploy and prepare the provider
+        env:
+          UPTEST_CLOUD_CREDENTIALS: ${{ secrets.UPTEST_CLOUD_CREDENTIALS }}
+        run: |
+          make local-deploy KIND_CLUSTER_NAME="$KIND_CLUSTER_NAME" KUBECONFIG="$KUBECONFIG" E2E_KUBE_CONTEXT="$E2E_KUBE_CONTEXT"
+          make uptest.setup KIND_CLUSTER_NAME="$KIND_CLUSTER_NAME" KUBECONFIG="$KUBECONFIG" E2E_KUBE_CONTEXT="$E2E_KUBE_CONTEXT"
       - name: Run Uptest
         id: uptest
         env:
@@ -173,14 +190,14 @@ jobs:
           UPTEST_TEST_DIR: ./_output/controlplane-dump
           UPTEST_DATASOURCE_PATH: .work/uptest-datasource.yaml
           UPTEST_UPDATE_PARAMETER: ""
-        run: make uptest UPTEST_SETUP_SCRIPT=
+        run: make uptest UPTEST_SETUP_SCRIPT= KIND_CLUSTER_NAME="$KIND_CLUSTER_NAME" KUBECONFIG="$KUBECONFIG" E2E_KUBE_CONTEXT="$E2E_KUBE_CONTEXT"
       - name: Collect Cluster Dump
         id: dump
-        if: always() && steps.checkout.outcome == 'success'
-        run: make controlplane.dump.required
+        if: always() && steps.cluster_context.outputs.ready == 'true'
+        run: make controlplane.dump.required KIND_CLUSTER_NAME="$KIND_CLUSTER_NAME" KUBECONFIG="$KUBECONFIG" E2E_KUBE_CONTEXT="$E2E_KUBE_CONTEXT"
       - name: Upload Cluster Dump
         id: artifact
-        if: always() && steps.checkout.outcome == 'success'
+        if: always() && steps.cluster_context.outputs.ready == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: controlplane-dump
@@ -188,11 +205,15 @@ jobs:
           if-no-files-found: error
       - name: Cleanup
         id: cleanup
-        if: always() && steps.checkout.outcome == 'success'
+        if: always() && steps.cluster_context.outputs.ready == 'true'
         run: |
-          build_vars="$(make --no-print-directory build.vars)"
+          : "${KUBECONFIG:?An isolated E2E kubeconfig is required}"
+          : "${E2E_KUBE_CONTEXT:?The verified Kind test context is required}"
+          test -s "$KUBECONFIG"
+          test "$E2E_KUBE_CONTEXT" = "kind-$KIND_CLUSTER_NAME"
+          build_vars="$(make --no-print-directory build.vars KIND_CLUSTER_NAME="$KIND_CLUSTER_NAME" KUBECONFIG="$KUBECONFIG" E2E_KUBE_CONTEXT="$E2E_KUBE_CONTEXT")"
           eval "$build_vars"
-          ${KUBECTL} delete managed --all
+          "$KUBECTL" --kubeconfig "$KUBECONFIG" --context "$E2E_KUBE_CONTEXT" delete managed --all
 
   result:
     needs: [authorize, pending, uptest]

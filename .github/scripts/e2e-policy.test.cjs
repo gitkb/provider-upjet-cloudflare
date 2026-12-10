@@ -433,13 +433,14 @@ test('a failed execution privacy API followed by reporter recovery publishes inc
 test('actual workflow setup failures skip the measured test and report incomplete execution', async () => {
   const workflow = readFileSync(new URL('../workflows/e2e.yaml', `file://${__filename}`), 'utf8');
   const execution = workflow.split('  uptest:\n')[1].split('\n  result:\n')[0];
-  const preparation = execution.split('      - name: Prepare Uptest\n')[1].split('\n      - name: Run Uptest')[0];
+  const preparation = execution.split('      - name: Prepare Uptest\n')[1].split('\n      - name:')[0];
   const testStep = execution.split('      - name: Run Uptest\n')[1].split('\n      - name:')[0];
   const unindent = block => block.trimEnd().split('\n').map(line => line.slice(10)).join('\n');
-  const setupScript = unindent(preparation.split('        run: |\n')[1]);
+  const deployment = execution.split('      - name: Deploy and prepare the provider\n')[1].split('\n      - name:')[0];
+  const setupScript = unindent(preparation.split('        run: |\n')[1]) + '\n' + unindent(deployment.split('        run: |\n')[1]);
   const testCommand = testStep.match(/\n        run: (.+)/)[1];
-  assert.equal(testCommand, 'make uptest UPTEST_SETUP_SCRIPT=');
-  assert.match(setupScript, /make uptest\.render[\s\S]*for target in uptest\.setup controlplane\.dump\.required[\s\S]*make --question "\$target"[\s\S]*make local-deploy\nmake uptest\.setup/);
+  assert.match(testCommand, /^make uptest UPTEST_SETUP_SCRIPT= KIND_CLUSTER_NAME="\$KIND_CLUSTER_NAME" KUBECONFIG="\$KUBECONFIG" E2E_KUBE_CONTEXT="\$E2E_KUBE_CONTEXT"$/);
+  assert.match(setupScript, /make uptest\.render[\s\S]*for target in uptest\.setup controlplane\.context\.prepare controlplane\.dump\.required[\s\S]*make --question "\$target"[\s\S]*make local-deploy [^\n]*\nmake uptest\.setup /);
   assert.doesNotMatch(preparation, /id: uptest/);
   assert.match(preparation, /UPTEST_CLOUD_CREDENTIALS: \$\{\{ secrets\.UPTEST_CLOUD_CREDENTIALS \}\}/);
   assert.doesNotMatch(testStep, /make e2e|make local-deploy|mkdir |printf /);
@@ -454,7 +455,7 @@ test('actual workflow setup failures skip the measured test and report incomplet
   try {
     mkdirSync(join(directory, 'bin'));
     writeFileSync(join(directory, 'bin/make'), '#!/bin/sh\nif [ "$1" = --question ]; then\n  echo "question-$2" >> "$MAKE_TRACE"\n  exit "$SETUP_TARGET_STATUS"\nfi\nfor target in "$@"; do\n  case "$target" in *=*) continue;; esac\n  echo "$target" >> "$MAKE_TRACE"\n  if [ "$target" = "$FAIL_TARGET" ]; then\n    echo "$PRIVATE_DIAGNOSTIC"\n    echo "$PRIVATE_DIAGNOSTIC" >&2\n    exit 42\n  fi\ndone\n', {mode: 0o755});
-    const prepared = ['uptest.render', 'question-uptest.setup', 'question-controlplane.dump.required'];
+    const prepared = ['uptest.render', 'question-uptest.setup', 'question-controlplane.context.prepare', 'question-controlplane.dump.required'];
     for (const [failTarget, expectedTargets, expected, credentials = 'synthetic-fixture', queryStatus = '1'] of [
       ['uptest.render', ['uptest.render'], 'error'],
       ['', ['uptest.render', 'question-uptest.setup'], 'error', 'synthetic-fixture', '2'],
@@ -500,12 +501,12 @@ test('actual workflow setup failures skip the measured test and report incomplet
 
 test('workflow preparation rejects legacy capabilities before deployment', () => {
   const workflow = readFileSync(new URL('../workflows/e2e.yaml', `file://${__filename}`), 'utf8');
-  const preparation = workflow.split('      - name: Prepare Uptest\n')[1].split('\n      - name: Run Uptest')[0];
+  const preparation = workflow.split('      - name: Prepare Uptest\n')[1].split('\n      - name:')[0];
   const script = preparation.split('        run: |\n')[1].trimEnd().split('\n').map(line => line.slice(10)).join('\n');
   const directory = mkdtempSync(join(tmpdir(), 'e2e-legacy-'));
   try {
     const marker = join(directory, 'deployed');
-    for (const render of ['', 'uptest.render:\n\t@true\n', 'uptest.render uptest.setup:\n\t@true\n']) {
+    for (const render of ['', 'uptest.render:\n\t@true\n', 'uptest.render uptest.setup:\n\t@true\n', 'uptest.render uptest.setup controlplane.context.prepare:\n\t@true\n']) {
       writeFileSync(join(directory, 'Makefile'), render + 'local-deploy:\n\t@touch "$(DEPLOY_MARKER)"\n');
       const result = spawnSync('bash', ['-e', '-c', script], {cwd: directory, encoding: 'utf8',
         env: {...process.env, RUNNER_TEMP: directory, DEPLOY_MARKER: marker,
@@ -521,14 +522,15 @@ test('workflow preparation rejects legacy capabilities before deployment', () =>
 
 test('private preparation preserves the deployment umask and removes private render files', () => {
   const workflow = readFileSync(new URL('../workflows/e2e.yaml', 'file://' + __filename), 'utf8');
-  const preparation = workflow.split('      - name: Prepare Uptest\n')[1].split('\n      - name: Run Uptest')[0];
-  const script = preparation.split('        run: |\n')[1].trimEnd().split('\n').map(line => line.slice(10)).join('\n');
+  const preparation = workflow.split('      - name: Prepare Uptest\n')[1].split('\n      - name:')[0];
+  const deployment = workflow.split('      - name: Deploy and prepare the provider\n')[1].split('\n      - name:')[0];
+  const script = [preparation, deployment].map(step => step.split('        run: |\n')[1].trimEnd().split('\n').map(line => line.slice(10)).join('\n')).join('\n');
   const directory = mkdtempSync(join(tmpdir(), 'e2e-umask-'));
   try {
     writeFileSync(join(directory, 'Makefile'), [
-      '.PHONY: uptest.render uptest.setup controlplane.dump.required',
+      '.PHONY: uptest.render uptest.setup controlplane.context.prepare controlplane.dump.required',
       'uptest.render:\n\t@printf "%s\\n" "$$UPTEST_TEST_DIR" > "$(RENDER_TRACE)"',
-      'uptest.setup controlplane.dump.required:\n\t@true',
+      'uptest.setup controlplane.context.prepare controlplane.dump.required:\n\t@true',
       'local-deploy:\n\t@"$(NODE_BINARY)" -e \'const fs=require("node:fs");fs.closeSync(fs.openSync(process.env.BUILD_ARTIFACT,"w",0o777))\'',
     ].join('\n'));
     for (const mask of ['022', '002']) {
@@ -562,12 +564,14 @@ test('required collection attempts every command and propagates real failures to
   try {
     const kubectl = join(directory, 'kubectl');
     const trace = join(directory, 'trace');
-    writeFileSync(kubectl, '#!/bin/sh\nif [ "$1" = cluster-info ]; then key=cluster; elif [ "$4" = -o ]; then key=yaml; else key=text; fi\necho "$key" >> "$COLLECT_TRACE"\nif [ "$key" = "$FAIL_COLLECTION" ]; then exit 42; fi\necho synthetic-dump\n', {mode: 0o755});
-    writeFileSync(join(directory, 'Makefile'), 'KUBECTL := ' + kubectl + '\nCONTROLPLANE_DUMP_DIRECTORY := ' + join(directory, 'dump') + '\n' + target);
+    writeFileSync(kubectl, '#!/bin/sh\n[ "$1" = --kubeconfig ] && [ "$2" = "$EXPECTED_CONFIG" ] && [ "$3" = --context ] && [ "$4" = kind-local-dev ] || exit 97\nshift 4\nif [ "$1" = cluster-info ]; then key=cluster; elif [ "$4" = -o ]; then key=yaml; else key=text; fi\necho "$key" >> "$COLLECT_TRACE"\nif [ "$key" = "$FAIL_COLLECTION" ]; then exit 42; fi\necho synthetic-dump\n', {mode: 0o755});
+    const kubeconfig = join(directory, 'job.kubeconfig');
+    writeFileSync(kubeconfig, 'synthetic-kind-config');
+    writeFileSync(join(directory, 'Makefile'), 'KUBECTL := ' + kubectl + '\nKIND_CLUSTER_NAME := local-dev\nKUBECONFIG := ' + kubeconfig + '\nE2E_KUBE_CONTEXT := kind-local-dev\nCONTROLPLANE_DUMP_DIRECTORY := ' + join(directory, 'dump') + '\n' + target);
     for (const failure of ['', 'cluster', 'text', 'yaml']) {
       writeFileSync(trace, '');
       const collected = spawnSync('make', ['--no-print-directory', 'controlplane.dump.required'], {cwd: directory, encoding: 'utf8',
-        env: {...process.env, COLLECT_TRACE: trace, FAIL_COLLECTION: failure}});
+        env: {...process.env, COLLECT_TRACE: trace, FAIL_COLLECTION: failure, EXPECTED_CONFIG: kubeconfig}});
       assert.ifError(collected.error);
       assert.equal(collected.status === 0, failure === '', collected.stderr);
       assert.deepEqual(readFileSync(trace, 'utf8').trim().split('\n'), ['cluster', 'text', 'yaml']);
@@ -587,11 +591,199 @@ test('required collection attempts every command and propagates real failures to
   }
 });
 
+test('cluster context proof gates post-test actions and binds them to the isolated Kind configuration', async () => {
+  const workflow = readFileSync(new URL('../workflows/e2e.yaml', 'file://' + __filename), 'utf8');
+  const makefile = readFileSync(new URL('../../Makefile', 'file://' + __filename), 'utf8');
+  const step = name => workflow.split('      - name: ' + name + '\n')[1].split('\n      - name:')[0].split('\n  result:\n')[0];
+  const shell = name => {
+    const body = step(name);
+    const inline = body.match(/\n        run: (.+)/)[1];
+    if (inline !== '|') return inline;
+    const lines = body.split('        run: |\n')[1].trimEnd().split('\n');
+    const end = lines.findIndex(line => line.trim() && !line.startsWith('          '));
+    return (end < 0 ? lines : lines.slice(0, end)).map(line => line.slice(10)).join('\n');
+  };
+  for (const name of ['Collect Cluster Dump', 'Upload Cluster Dump', 'Cleanup']) {
+    assert.match(step(name), /if: always\(\) && steps\.cluster_context\.outputs\.ready == 'true'/);
+    assert.doesNotMatch(step(name), /steps\.checkout\.outcome/);
+  }
+  assert.match(step('Isolate the E2E kubeconfig'), /E2E_KUBECONFIG: \$\{\{ runner\.temp \}\}\/cloudflare-e2e-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}\.kubeconfig/);
+  assert.ok(workflow.indexOf('name: Isolate the E2E kubeconfig') < workflow.indexOf('name: Checkout trusted execution policy'));
+  const bootstrap = shell('Establish the Kind test context');
+  assert.doesNotMatch(bootstrap, /local-deploy|uptest\.setup/);
+  const targets = makefile.slice(makefile.indexOf('.PHONY: controlplane.context.prepare'), makefile.indexOf('\nlocal-deploy:'));
+  const resultBlock = workflow.split('  result:\n')[1].split('          script: |\n')[1];
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+  const reportResult = new AsyncFunction('require', 'github', 'context', 'core', 'process',
+    resultBlock.trimEnd().split('\n').map(line => line.slice(12)).join('\n'));
+  const directory = mkdtempSync(join(tmpdir(), 'e2e-context-'));
+  try {
+    const kind = join(directory, 'kind');
+    const kubectl = join(directory, 'kubectl');
+    const kubeconfig = join(directory, 'cloudflare-e2e-123-1.kubeconfig');
+    const output = join(directory, 'github-output');
+    const environment = join(directory, 'github-env');
+    const trace = join(directory, 'trace');
+    const home = join(directory, 'foreign-home');
+    mkdirSync(join(home, '.kube'), {recursive: true});
+    const foreignConfig = join(home, '.kube/config');
+    writeFileSync(kind, String.raw`#!/bin/sh
+printf 'kind:%s\n' "$*" >> "$CALL_TRACE"
+if [ "$1 $2" = 'get clusters' ]; then
+  [ "$FAIL_BOOTSTRAP" != discovery ] || exit 42
+  if [ "$EXISTING_KIND" = 1 ]; then echo local-dev; fi
+  exit 0
+fi
+if [ "$1 $2" = 'create cluster' ]; then
+  [ "$3" = --name ] && [ "$4" = local-dev ] && [ "$5" = --kubeconfig ] && [ "$6" = "$EXPECTED_CONFIG" ] || exit 97
+  [ "$FAIL_BOOTSTRAP" != create ] || exit 42
+  exit 0
+fi
+if [ "$1 $2" = 'get kubeconfig' ]; then
+  [ "$3" = --name ] && [ "$4" = local-dev ] || exit 97
+  [ "$FAIL_BOOTSTRAP" != kubeconfig ] || exit 42
+  if [ "$FAIL_BOOTSTRAP" = context ]; then echo unrelated-context; else echo kind-local-dev; fi
+  exit 0
+fi
+exit 98
+`, {mode: 0o755});
+    writeFileSync(kubectl, String.raw`#!/bin/sh
+printf 'kubectl:%s\n' "$*" >> "$CALL_TRACE"
+[ "$1" = --kubeconfig ] && [ "$2" = "$EXPECTED_CONFIG" ] && [ -s "$2" ] || exit 97
+config=$2
+shift 2
+if [ "$1 $2" = 'config use-context' ]; then
+  [ "$3" = kind-local-dev ] && grep -Fx kind-local-dev "$config" >/dev/null || exit 96
+  printf '%s\n' kind-local-dev current-context=kind-local-dev > "$config"
+  exit 0
+fi
+[ "$1" = --context ] && [ "$2" = kind-local-dev ] || exit 95
+grep -Fx kind-local-dev "$config" >/dev/null || exit 96
+shift 2
+if [ "$1" = cluster-info ] && [ "$2" != dump ]; then
+  [ "$FAIL_BOOTSTRAP" != probe ] || exit 42
+  exit 0
+fi
+if [ "$1 $2" = 'cluster-info dump' ]; then
+  [ "$3" = --output-directory ] || exit 94
+  mkdir -p "$4"
+  echo synthetic-dump > "$4/cluster-info.txt"
+  exit 0
+fi
+if [ "$1 $2" = 'get crossplane' ]; then echo synthetic-dump; exit 0; fi
+if [ "$1 $2 $3" = 'delete managed --all' ]; then exit 0; fi
+exit 98
+`, {mode: 0o755});
+    writeFileSync(join(directory, 'Makefile'), [
+      'KIND := ' + kind, 'KUBECTL := ' + kubectl,
+      'CONTROLPLANE_DUMP_DIRECTORY := ' + join(directory, '_output/controlplane-dump'),
+      '.PHONY: uptest.render uptest.setup local-deploy uptest build.vars',
+      'uptest.render:\n\t@echo stage:render >> "$(CALL_TRACE)"\n\t@test "$$FAIL_RENDER" != 1',
+      'local-deploy:\n\t@test "$(KUBECONFIG)" = "$$EXPECTED_CONFIG"\n\t@echo stage:helm >> "$(CALL_TRACE)"\n\t@test "$$FAIL_LATE" != helm\n\t@echo stage:provider >> "$(CALL_TRACE)"\n\t@test "$$FAIL_LATE" != provider',
+      'uptest.setup:\n\t@echo stage:setup >> "$(CALL_TRACE)"\n\t@test "$$FAIL_LATE" != setup',
+      'uptest:\n\t@echo stage:test >> "$(CALL_TRACE)"\n\t@test "$$FAIL_LATE" != test',
+      'build.vars:\n\t@printf "KIND=%s\\nKUBECTL=%s\\n" "$(KIND)" "$(KUBECTL)"', targets,
+    ].join('\n'));
+    const scenarios = [
+      {name: 'render', render: true},
+      {name: 'discovery', bootstrap: 'discovery'},
+      {name: 'create-failure', bootstrap: 'create', existing: false},
+      {name: 'kubeconfig', bootstrap: 'kubeconfig'},
+      {name: 'wrong-context', bootstrap: 'context'},
+      {name: 'unreachable-context', bootstrap: 'probe'},
+      ...['helm', 'provider', 'setup', 'test'].map(late => ({name: late, late, ready: true})),
+      {name: 'existing-cluster', ready: true},
+      {name: 'new-cluster', existing: false, ready: true},
+      {name: 'changed-current-contexts', changed: true, ready: true},
+      {name: 'missing-isolated-config', missing: 'config', ready: true},
+      {name: 'missing-explicit-context', missing: 'context', ready: true},
+    ];
+    for (const scenario of scenarios) {
+      writeFileSync(trace, '');
+      writeFileSync(output, '');
+      writeFileSync(environment, '');
+      writeFileSync(foreignConfig, 'unrelated-runner-current-context');
+      rmSync(kubeconfig, {force: true});
+      const env = {...process.env, HOME: home, RUNNER_TEMP: directory,
+        KUBECONFIG: foreignConfig, E2E_KUBECONFIG: kubeconfig, E2E_KUBE_CONTEXT: 'kind-local-dev', KIND_CLUSTER_NAME: 'local-dev',
+        EXPECTED_CONFIG: kubeconfig, GITHUB_OUTPUT: output, GITHUB_ENV: environment, CALL_TRACE: trace,
+        EXISTING_KIND: scenario.existing === false ? '0' : '1', FAIL_BOOTSTRAP: scenario.bootstrap || '',
+        FAIL_RENDER: scenario.render ? '1' : '0', FAIL_LATE: scenario.late || '',
+        UPTEST_CLOUD_CREDENTIALS: 'synthetic-fixture', UPTEST_DATASOURCE: 'fixture: value'};
+      const run = (script, environment = env) => {
+        const result = spawnSync('bash', ['-e', '-c', script], {cwd: directory, env: environment, encoding: 'utf8'});
+        assert.ifError(result.error);
+        return result;
+      };
+      const isolated = run(shell('Isolate the E2E kubeconfig'));
+      assert.equal(isolated.status, 0, isolated.stderr);
+      const exported = readFileSync(environment, 'utf8');
+      assert.equal(exported, 'KUBECONFIG=' + kubeconfig + '\n');
+      env.KUBECONFIG = exported.trim().slice('KUBECONFIG='.length);
+      const prepared = run(shell('Prepare Uptest'));
+      const bound = prepared.status === 0 ? run(bootstrap) : null;
+      const ready = readFileSync(output, 'utf8').includes('ready=true\n');
+      assert.equal(ready, Boolean(scenario.ready), scenario.name + ': context proof');
+      const deployed = bound?.status === 0 ? run(shell('Deploy and prepare the provider')) : null;
+      const tests = deployed?.status === 0 ? run(shell('Run Uptest')) : null;
+      if (scenario.changed) {
+        writeFileSync(foreignConfig, 'changed-unrelated-runner-current-context');
+        writeFileSync(kubeconfig, 'kind-local-dev\ncurrent-context=unrelated-context\n');
+      }
+      const foreignBeforePost = readFileSync(foreignConfig, 'utf8');
+      const postEnv = {...env};
+      if (scenario.missing === 'config') rmSync(kubeconfig);
+      if (scenario.missing === 'context') postEnv.E2E_KUBE_CONTEXT = '';
+      const beforePost = readFileSync(trace, 'utf8');
+      const dumped = ready ? run(shell('Collect Cluster Dump'), postEnv) : null;
+      if (ready) writeFileSync(trace, readFileSync(trace, 'utf8') + 'artifact-upload\n');
+      const cleaned = ready ? run(shell('Cleanup'), postEnv) : null;
+      const afterPost = readFileSync(trace, 'utf8');
+      const postCalls = afterPost.slice(beforePost.length).trim().split('\n').filter(Boolean);
+      assert.equal(readFileSync(foreignConfig, 'utf8'), foreignBeforePost, scenario.name + ': default config untouched');
+      if (!ready) {
+        assert.deepEqual(postCalls, [], scenario.name + ': no post-test actions without proof');
+        assert.equal(deployed, null);
+      } else if (scenario.missing) {
+        assert.notEqual(dumped.status, 0);
+        assert.notEqual(cleaned.status, 0);
+        assert.deepEqual(postCalls, ['artifact-upload'], scenario.name + ': missing binding cannot invoke kubectl');
+      } else {
+        assert.equal(dumped.status, 0, dumped.stderr);
+        assert.equal(cleaned.status, 0, cleaned.stderr);
+        assert.equal(postCalls.filter(call => call.startsWith('kubectl:')).length, 4);
+        for (const call of postCalls.filter(call => call.startsWith('kubectl:'))) {
+          assert.ok(call.startsWith('kubectl:--kubeconfig ' + kubeconfig + ' --context kind-local-dev '), call);
+        }
+        assert.ok(postCalls.some(call => call.endsWith(' delete managed --all')));
+        assert.equal(statSync(kubeconfig).mode & 0o777, 0o600);
+      }
+      if (scenario.existing !== false) assert.doesNotMatch(afterPost, /kind:create cluster/);
+      if (scenario.render) assert.doesNotMatch(afterPost, /kind:|kubectl:/);
+      if (scenario.name === 'new-cluster') assert.equal(afterPost.split('kind:create cluster').length - 1, 1);
+      const reports = [];
+      const testResult = !tests ? 'skipped' : tests.status === 0 ? 'success' : 'failure';
+      await reportResult(() => ({report: async args => {reports.push(args); return {published: true};}}), {}, {}, {info: () => {}},
+        {env: {APPROVED_SHA: approvedSha, STATUS_CONTEXT: 'Uptest-0123456789abcdef',
+          EXECUTION_RESULT: tests?.status === 0 && dumped?.status === 0 && cleaned?.status === 0 ? 'success' : 'failure',
+          E2E_PRIVATE_EXECUTOR_RESULT: 'success', E2E_TEST_RESULT: testResult,
+          E2E_DUMP_RESULT: !dumped ? 'skipped' : dumped.status === 0 ? 'success' : 'failure',
+          E2E_ARTIFACT_RESULT: ready ? 'success' : 'skipped',
+          E2E_CLEANUP_RESULT: !cleaned ? 'skipped' : cleaned.status === 0 ? 'success' : 'failure'}});
+      const expected = !ready || scenario.missing || ['helm', 'provider', 'setup'].includes(scenario.late) ? 'error' : scenario.late === 'test' ? 'failure' : 'success';
+      assert.equal(reports[0].state, expected, scenario.name);
+    }
+  } finally {
+    rmSync(directory, {recursive: true, force: true});
+  }
+});
+
 test('the real credential hook fails in preparation and is disabled only for the measured invocation', async () => {
   const workflow = readFileSync(new URL('../workflows/e2e.yaml', `file://${__filename}`), 'utf8');
   const execution = workflow.split('  uptest:\n')[1].split('\n  result:\n')[0];
-  const preparation = execution.split('      - name: Prepare Uptest\n')[1].split('\n      - name: Run Uptest')[0];
-  const setupScript = preparation.split('        run: |\n')[1].trimEnd().split('\n').map(line => line.slice(10)).join('\n');
+  const preparation = execution.split('      - name: Prepare Uptest\n')[1].split('\n      - name:')[0];
+  const deployment = execution.split('      - name: Deploy and prepare the provider\n')[1].split('\n      - name:')[0];
+  const setupScript = [preparation, deployment].map(step => step.split('        run: |\n')[1].trimEnd().split('\n').map(line => line.slice(10)).join('\n')).join('\n');
   const testStep = execution.split('      - name: Run Uptest\n')[1].split('\n      - name:')[0];
   const testCommand = testStep.match(/\n        run: (.+)/)[1];
   const makefile = readFileSync(new URL('../../Makefile', `file://${__filename}`), 'utf8');

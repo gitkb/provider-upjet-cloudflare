@@ -301,13 +301,28 @@ uptest: uptest.prepare
 	@KUBECTL=$(KUBECTL) CHAINSAW=$(CHAINSAW) CROSSPLANE_CLI=$(CROSSPLANE_CLI) CROSSPLANE_NAMESPACE=$(CROSSPLANE_NAMESPACE) $(UPTEST) e2e "${UPTEST_EXAMPLE_LIST}" --data-source="${UPTEST_DATASOURCE_PATH}" --setup-script="$(UPTEST_SETUP_SCRIPT)" --default-conditions="Test" || $(FAIL)
 	@$(OK) running automated tests
 
-.PHONY: controlplane.dump.required
+.PHONY: controlplane.context.prepare controlplane.dump.required
+controlplane.context.prepare: $(KIND) $(KUBECTL)
+	@test -n "$(KUBECONFIG)" && test -n "$(E2E_KUBE_CONTEXT)"
+	@test "$(E2E_KUBE_CONTEXT)" = "kind-$(KIND_CLUSTER_NAME)"
+	@umask 077; \
+		clusters=$$("$(KIND)" get clusters) || exit $$?; \
+		if ! printf '%s\n' "$$clusters" | grep -Fx -- "$(KIND_CLUSTER_NAME)" >/dev/null; then \
+			"$(KIND)" create cluster --name "$(KIND_CLUSTER_NAME)" --kubeconfig "$(KUBECONFIG)" || exit $$?; \
+		fi; \
+		"$(KIND)" get kubeconfig --name "$(KIND_CLUSTER_NAME)" > "$(KUBECONFIG)" || exit $$?; \
+		chmod 600 "$(KUBECONFIG)" || exit $$?; \
+		"$(KUBECTL)" --kubeconfig "$(KUBECONFIG)" config use-context "$(E2E_KUBE_CONTEXT)" || exit $$?; \
+		"$(KUBECTL)" --kubeconfig "$(KUBECONFIG)" --context "$(E2E_KUBE_CONTEXT)" cluster-info >/dev/null
+
 controlplane.dump.required: $(KUBECTL)
+	@test -n "$(KUBECONFIG)" && test -n "$(E2E_KUBE_CONTEXT)" && test -s "$(KUBECONFIG)"
+	@test "$(E2E_KUBE_CONTEXT)" = "kind-$(KIND_CLUSTER_NAME)"
 	@mkdir -p "$(CONTROLPLANE_DUMP_DIRECTORY)"
 	@status=0; \
-		"$(KUBECTL)" cluster-info dump --output-directory "$(CONTROLPLANE_DUMP_DIRECTORY)" --all-namespaces || status=$$?; \
-		"$(KUBECTL)" get crossplane --all-namespaces > "$(CONTROLPLANE_DUMP_DIRECTORY)/all-crossplane.txt" || status=$$?; \
-		"$(KUBECTL)" get crossplane --all-namespaces -o yaml > "$(CONTROLPLANE_DUMP_DIRECTORY)/all-crossplane.yaml" || status=$$?; \
+		"$(KUBECTL)" --kubeconfig "$(KUBECONFIG)" --context "$(E2E_KUBE_CONTEXT)" cluster-info dump --output-directory "$(CONTROLPLANE_DUMP_DIRECTORY)" --all-namespaces || status=$$?; \
+		"$(KUBECTL)" --kubeconfig "$(KUBECONFIG)" --context "$(E2E_KUBE_CONTEXT)" get crossplane --all-namespaces > "$(CONTROLPLANE_DUMP_DIRECTORY)/all-crossplane.txt" || status=$$?; \
+		"$(KUBECTL)" --kubeconfig "$(KUBECONFIG)" --context "$(E2E_KUBE_CONTEXT)" get crossplane --all-namespaces -o yaml > "$(CONTROLPLANE_DUMP_DIRECTORY)/all-crossplane.yaml" || status=$$?; \
 		exit "$$status"
 
 local-deploy: build controlplane.up local.xpkg.deploy.provider.$(PROJECT_NAME)
