@@ -1,0 +1,131 @@
+name: Publish provider packages
+
+# Builds the provider packages this fork publishes and pushes each one to ECR
+# and GHCR as <group>-<tag>. Called by candidate-packages.yml (every pull
+# request) and release.yml (version tags on main); it has no trigger of its own.
+# It only adds tags: a tag that already exists is kept as it is, and nothing here
+# deletes, untags or expires a package.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to build.
+        required: true
+        type: string
+      version:
+        description: Version built into the binaries and package files, e.g. v2.0.3-gitkb.1.
+        required: true
+        type: string
+      tag:
+        description: Registry tag after "<group>-", e.g. pr-<sha> or v2.0.3-gitkb.1.
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # One publisher per registry tag at a time, so two runs cannot both find it absent.
+    concurrency:
+      group: publish-package-${{ matrix.group }}-${{ inputs.tag }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # The packages staging and production install. Add a group here to publish it.
+        group: [workers, zero, connectivity]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - name: Verify family compatibility metadata
+        run: python3 scripts/test-family-metadata.py
+      - name: Install Crossplane package CLI
+        run: |
+          curl --fail --location --retry 3 --max-time 120 \
+            https://releases.crossplane.io/stable/v2.1.3/bin/linux_amd64/crank -o /tmp/crossplane
+          chmod +x /tmp/crossplane
+      - name: Vendor dependencies and apply upstream fixes
+        run: make vendor vendor.check
+      - name: Build selected family package
+        env:
+          GROUP: ${{ matrix.group }}
+          FAMILY_MIN_VERSION: v0.4.2
+          VERSION: ${{ inputs.version }}
+        run: |
+          make build.family FAMILY_SUBPACKAGES="$GROUP" SUBPACKAGES="$GROUP" PLATFORM=linux_amd64 \
+            VERSION="$VERSION" CROSSPLANE_CLI=/tmp/crossplane
+      - uses: aws-actions/configure-aws-credentials@cbe3b392738ccf3f987d68400dafcf4b0624a56c
+        with:
+          role-to-assume: arn:aws:iam::065328823520:role/gitkb-ecr-publisher
+          aws-region: us-east-2
+      - name: Publish package to ECR
+        env:
+          GROUP: ${{ matrix.group }}
+          VERSION: ${{ inputs.version }}
+          TAG: ${{ inputs.tag }}
+          ECR_REGISTRY: 065328823520.dkr.ecr.us-east-2.amazonaws.com
+        run: |
+          set -euo pipefail
+          repository=gitkb/provider-upjet-cloudflare
+          if ! aws ecr describe-repositories --repository-names "$repository" --region us-east-2 >/dev/null 2>&1; then
+            if ! result="$(aws ecr create-repository --repository-name "$repository" --region us-east-2 --image-scanning-configuration scanOnPush=true 2>&1)"; then
+              if [[ "$result" != *"(RepositoryAlreadyExistsException)"* ]]; then
+                printf '%s\n' "$result" >&2
+                exit 1
+              fi
+              aws ecr describe-repositories --repository-names "$repository" --region us-east-2 >/dev/null
+            fi
+          fi
+          aws ecr get-login-password --region us-east-2 | docker login "$ECR_REGISTRY" --username AWS --password-stdin
+          target="$ECR_REGISTRY/$repository:$GROUP-$TAG"
+          # Never move an existing tag: a moved tag leaves the image it named untagged.
+          # Push only when the registry says the tag is not found; stop on any other error.
+          if lookup="$(docker buildx imagetools inspect "$target" 2>&1)"; then
+            echo "::notice::$target already exists; keeping it"
+          elif [[ "$lookup" == *": not found"* ]]; then
+            /tmp/crossplane xpkg push -f "_output/xpkg/linux_amd64/provider-cloudflare-$GROUP-$VERSION.xpkg" "$target"
+          else
+            printf '%s\n' "$lookup" >&2
+            exit 1
+          fi
+          digest="$(docker buildx imagetools inspect "$target" --format '{{ .Manifest.Digest }}')"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf '%s@%s\n' "$target" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Publish package to GHCR
+        env:
+          GROUP: ${{ matrix.group }}
+          VERSION: ${{ inputs.version }}
+          TAG: ${{ inputs.tag }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          target="ghcr.io/${GITHUB_REPOSITORY,,}:$GROUP-$TAG"
+          # Never move an existing tag: a moved tag leaves the image it named untagged.
+          # Push only when the registry says the tag is not found; stop on any other error.
+          if lookup="$(docker buildx imagetools inspect "$target" 2>&1)"; then
+            echo "::notice::$target already exists; keeping it"
+          elif [[ "$lookup" == *": not found"* ]]; then
+            /tmp/crossplane xpkg push -f "_output/xpkg/linux_amd64/provider-cloudflare-$GROUP-$VERSION.xpkg" "$target"
+          else
+            printf '%s\n' "$lookup" >&2
+            exit 1
+          fi
+          digest="$(docker buildx imagetools inspect "$target" --format '{{ .Manifest.Digest }}')"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf '%s@%s\n' "$target" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"

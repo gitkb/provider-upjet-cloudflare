@@ -117,6 +117,10 @@ spec:
                 - --sync=4h
 ```
 
+## Releases of this fork
+
+This fork publishes its own packages from its own `main`. See [how the fork releases and how it relates to upstream](docs/fork-releases.md).
+
 ## Developing
 
 ```bash

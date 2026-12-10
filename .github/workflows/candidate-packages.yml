@@ -1,0 +1,44 @@
+name: Publish candidate provider packages
+
+# Every same-repository pull request (stacked ones included) publishes candidate
+# packages tagged <group>-pr-<head sha>, so a change can be installed and tested
+# before it is merged. Releases are published by release.yml.
+
+on:
+  pull_request:
+    paths:
+      - 'go.mod'
+      - 'go.sum'
+      - 'Makefile'
+      - 'build'
+      - 'build/**'
+      - 'patches/**'
+      - 'cluster/images/provider-upjet-cloudflare/**'
+      - 'apis/**'
+      - 'config/**'
+      - 'internal/**'
+      - 'cmd/**'
+      - 'package/**'
+      - 'scripts/build-family.sh'
+      - 'scripts/test-family-metadata.py'
+      - '.github/workflows/candidate-packages.yml'
+      - '.github/workflows/publish-packages.yml'
+
+permissions: {}
+
+concurrency:
+  group: candidate-packages-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: github.repository == 'gitkb/provider-upjet-cloudflare' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+    uses: ./.github/workflows/publish-packages.yml
+    with:
+      ref: ${{ github.event.pull_request.head.sha }}
+      version: v1.0.4-preview.${{ github.event.pull_request.head.sha }}
+      tag: pr-${{ github.event.pull_request.head.sha }}
