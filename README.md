@@ -117,6 +117,10 @@ spec:
                 - --sync=4h
 ```
 
+## Releases of this fork
+
+This fork publishes its own packages from its own `main`. See [how the fork releases and how it relates to upstream](docs/fork-releases.md).
+
 ## Developing
 
 ```bash
@@ -144,10 +148,6 @@ make build.family FAMILY_SUBPACKAGES="config dns zone"
 This provider exposes 198 managed resources from the [Cloudflare Terraform Provider v5.18.0](https://registry.terraform.io/providers/cloudflare/cloudflare/5.18.0/docs).
 
 API reference: [doc.crds.dev](https://doc.crds.dev/github.com/wildbitca/provider-upjet-cloudflare)
-
-## Releases of this fork
-
-This fork publishes its own packages from its own `main`. See [how the fork releases and how it relates to upstream](docs/fork-releases.md).
 
 ## Report a Bug
 
