@@ -28,6 +28,10 @@ jobs:
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # One publisher per registry tag at a time, so two runs cannot both find it absent.
+    concurrency:
+      group: publish-package-${{ matrix.group }}-${{ inputs.tag }}
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
@@ -90,10 +94,14 @@ jobs:
           aws ecr get-login-password --region us-east-2 | docker login "$ECR_REGISTRY" --username AWS --password-stdin
           target="$ECR_REGISTRY/$repository:$GROUP-$TAG"
           # Never move an existing tag: a moved tag leaves the image it named untagged.
-          if docker buildx imagetools inspect "$target" >/dev/null 2>&1; then
+          # Push only when the registry says the tag is not found; stop on any other error.
+          if lookup="$(docker buildx imagetools inspect "$target" 2>&1)"; then
             echo "::notice::$target already exists; keeping it"
-          else
+          elif [[ "$lookup" == *": not found"* ]]; then
             /tmp/crossplane xpkg push -f "_output/xpkg/linux_amd64/provider-cloudflare-$GROUP-$VERSION.xpkg" "$target"
+          else
+            printf '%s\n' "$lookup" >&2
+            exit 1
           fi
           digest="$(docker buildx imagetools inspect "$target" --format '{{ .Manifest.Digest }}')"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
@@ -109,10 +117,14 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           target="ghcr.io/${GITHUB_REPOSITORY,,}:$GROUP-$TAG"
           # Never move an existing tag: a moved tag leaves the image it named untagged.
-          if docker buildx imagetools inspect "$target" >/dev/null 2>&1; then
+          # Push only when the registry says the tag is not found; stop on any other error.
+          if lookup="$(docker buildx imagetools inspect "$target" 2>&1)"; then
             echo "::notice::$target already exists; keeping it"
-          else
+          elif [[ "$lookup" == *": not found"* ]]; then
             /tmp/crossplane xpkg push -f "_output/xpkg/linux_amd64/provider-cloudflare-$GROUP-$VERSION.xpkg" "$target"
+          else
+            printf '%s\n' "$lookup" >&2
+            exit 1
           fi
           digest="$(docker buildx imagetools inspect "$target" --format '{{ .Manifest.Digest }}')"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
