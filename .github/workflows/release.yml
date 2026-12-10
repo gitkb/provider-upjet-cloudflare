@@ -1,6 +1,6 @@
 name: Release provider packages
 
-# Pushing a tag v<upstream version>-gitkb.<n> (for example v2.0.2-gitkb.1) on a
+# Pushing a tag v<upstream version>-gitkb.<n> (for example v2.0.3-gitkb.1) on a
 # commit of main publishes the packages as <group>-<tag> to ECR and GHCR. The
 # run summary lists each repository:tag@digest to pin. See docs/fork-releases.md.
 

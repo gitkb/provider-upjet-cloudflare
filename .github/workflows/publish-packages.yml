@@ -14,11 +14,11 @@ on:
         required: true
         type: string
       version:
-        description: Version built into the binaries and package files, e.g. v2.0.2-gitkb.1.
+        description: Version built into the binaries and package files, e.g. v2.0.3-gitkb.1.
         required: true
         type: string
       tag:
-        description: Registry tag after "<group>-", e.g. pr-<sha> or v2.0.2-gitkb.1.
+        description: Registry tag after "<group>-", e.g. pr-<sha> or v2.0.3-gitkb.1.
         required: true
         type: string
 
