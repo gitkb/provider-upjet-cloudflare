@@ -56,6 +56,8 @@ func GetProvider() *ujconfig.Provider {
 		zeroCluster.Configure,
 		secretsstoreCluster.Configure,
 		streamCluster.Configure,
+		workersNamespaced.ConfigurePlacementDocs,
+		fixExamples,
 	} {
 		configure(pc)
 	}
@@ -85,6 +87,8 @@ func GetProviderNamespaced() *ujconfig.Provider {
 		accountNamespaced.Configure,
 		previewNamespaced.Configure,
 		workersNamespaced.Configure,
+		workersNamespaced.ConfigurePlacementDocs,
+		fixExamples,
 		zeroNamespaced.Configure,
 		secretsstoreNamespaced.Configure,
 		streamNamespaced.Configure,
