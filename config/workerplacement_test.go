@@ -70,10 +70,11 @@ func TestScriptPlacementCanBeTurnedOff(t *testing.T) {
 	}
 }
 
-// With management policies enabled, Upjet merges an initProvider placement
-// into the empty placement and ignores later changes to its keys, so the init
-// value is not turned off. Without them, initProvider is not used and the
-// observed placement is turned off like any undeclared one.
+// With the management-policies flag on its workspace, Upjet merges an
+// initProvider placement into the empty placement and ignores later changes to
+// its keys, so the init value is not turned off. Without it, as in this
+// provider's controllers, initProvider is not used and the observed placement
+// is turned off like any undeclared one.
 func TestScriptInitPlacementIsLeftToInit(t *testing.T) {
 	smart := "smart"
 	tr := &script.Script{

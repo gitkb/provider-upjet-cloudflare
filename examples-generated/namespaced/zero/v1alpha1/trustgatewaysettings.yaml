@@ -60,7 +60,7 @@ spec:
         wnam:
           certificate:
             id: d1b364c5-1311-466e-a194-f0e943e0799f
-          tls_decrypt:
+          tlsDecrypt:
             enabled: true
       sandbox:
         enabled: true

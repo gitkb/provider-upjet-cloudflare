@@ -14,10 +14,6 @@ spec:
     logpush: true
     name: my-worker
     observability:
-      agents:
-        enabled: true
-        headSamplingRate: 1
-        persist: true
       enabled: true
       headSamplingRate: 1
       issues:
@@ -49,10 +45,6 @@ spec:
         subrequests: 1000
       logpush: true
       observability:
-        agents:
-          enabled: true
-          headSamplingRate: 1
-          persist: true
         enabled: true
         headSamplingRate: 1
         issues:
