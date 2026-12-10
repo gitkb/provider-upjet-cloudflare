@@ -3,6 +3,8 @@ package config
 import (
 	"encoding/json"
 
+	"github.com/crossplane/crossplane-runtime/v2/pkg/fieldpath"
+
 	ujconfig "github.com/crossplane/upjet/v2/pkg/config"
 )
 
@@ -17,6 +19,15 @@ func fixExamples(p *ujconfig.Provider) {
 			dropAgents(previews)
 		}
 	})
+	editExamples(p, "cloudflare_workers_script", dropAgents)
+	// Terraform provider 5.30.0 ignores these device profile fields.
+	for _, profile := range []string{"cloudflare_zero_trust_device_custom_profile", "cloudflare_zero_trust_device_default_profile"} {
+		editExamples(p, profile, func(m map[string]any) {
+			for _, k := range []string{"always_exclude", "always_include", "speed_test_settings"} {
+				delete(m, k)
+			}
+		})
+	}
 	// regions is a map, so the example converter cannot camel-case the keys
 	// under each region; the CRD field is tlsDecrypt.
 	editExamples(p, "cloudflare_zero_trust_gateway_settings", func(m map[string]any) {
@@ -57,11 +68,10 @@ func editExamples(p *ujconfig.Provider, resource string, edit func(map[string]an
 				panic(err)
 			}
 			// The example generator reads Paved, which was built from Manifest
-			// when the metadata was loaded.
+			// when the metadata was loaded. Replace it: unmarshalling into it
+			// would keep deleted top-level keys.
 			r.MetaResource.Examples[i].Manifest = string(b)
-			if err := r.MetaResource.Examples[i].Paved.UnmarshalJSON(b); err != nil {
-				panic(err)
-			}
+			r.MetaResource.Examples[i].Paved = *fieldpath.Pave(m)
 		}
 	})
 }

@@ -92,10 +92,6 @@ spec:
         fromScript: from_script
         to: to
     observability:
-      agents:
-        enabled: true
-        headSamplingRate: 0.1
-        persist: true
       enabled: true
       headSamplingRate: 0.1
       issues:

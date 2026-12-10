@@ -12,10 +12,6 @@ spec:
     allowModeSwitch: true
     allowUpdates: true
     allowedToLeave: true
-    alwaysExclude:
-    - foo: bar
-    alwaysInclude:
-    - foo: bar
     autoConnect: 0
     captivePortal: 180
     description: Policy for test teams.
@@ -49,8 +45,6 @@ spec:
     serviceModeV2:
       mode: proxy
       port: 3000
-    speedTestSettings:
-      foo: bar
     supportUrl: https://1.1.1.1/help
     switchLocked: true
     tunnelProtocol: wireguard

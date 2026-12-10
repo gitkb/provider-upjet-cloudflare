@@ -4,6 +4,13 @@ import ujconfig "github.com/crossplane/upjet/v2/pkg/config"
 
 // Configure adds Zero Trust resource configurators.
 func Configure(p *ujconfig.Provider) {
+	// settings.regions (Terraform provider 5.30.0) is a map of objects, which
+	// Upjet's late initializer rejects ("map items of kind struct"), failing
+	// every observe once the account reports a region. Leave it to the spec.
+	p.AddResourceConfigurator("cloudflare_zero_trust_gateway_settings", func(r *ujconfig.Resource) {
+		r.LateInitializer.IgnoredFields = append(r.LateInitializer.IgnoredFields, "settings.regions")
+	})
+
 	// The API returns a computed secret version even when no rotation was requested.
 	// Configuring it requires a previous-secret expiry, so it must not be late-initialized.
 	p.AddResourceConfigurator("cloudflare_zero_trust_access_service_token", func(r *ujconfig.Resource) {
