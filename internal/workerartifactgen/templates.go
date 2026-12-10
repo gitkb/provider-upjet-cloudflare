@@ -1,4 +1,5 @@
-// Package workerartifactgen extends Upjet templates only for Worker uploads.
+// Package workerartifactgen extends Upjet templates for Worker uploads and
+// for resource-specific late initialization Upjet cannot express.
 // Keeping the extension here makes regeneration reproducible without patching Upjet.
 package workerartifactgen
 
@@ -58,6 +59,17 @@ func Configure() {
         }
     }
 {{ end }}    li := resource.NewGenericLateInitializer(opts...)`)
+	// Gateway settings.regions (a map of objects) is filtered from Upjet's
+	// generic late initializer, which cannot copy such maps. It is optional
+	// and not computed, so leaving it unset would plan the removal of the
+	// live regions: copy the observed map when the spec has none.
+	templates.TerraformedTemplate = replace(templates.TerraformedTemplate, "    return li.LateInitialize(&tr.Spec.ForProvider, params)", `{{ if eq .Terraform.ResourceType "cloudflare_zero_trust_gateway_settings" }}    changed, err := li.LateInitialize(&tr.Spec.ForProvider, params)
+    if err != nil || params.Settings == nil || len(params.Settings.Regions) == 0 { return changed, err }
+    if tr.Spec.ForProvider.Settings == nil { tr.Spec.ForProvider.Settings = &TrustGatewaySettingsSettingsParameters{} }
+    if tr.Spec.ForProvider.Settings.Regions != nil { return changed, nil }
+    tr.Spec.ForProvider.Settings.Regions = make(map[string]RegionsParameters, len(params.Settings.Regions))
+    for k, v := range params.Settings.Regions { tr.Spec.ForProvider.Settings.Regions[k] = *v.DeepCopy() }
+    return true, nil{{ else }}    return li.LateInitialize(&tr.Spec.ForProvider, params){{ end }}`)
 	templates.TerraformedTemplate += `
 {{ if ` + tfCondition + ` }}
 // GetWorkerArtifact returns the optional immutable bundle selection.
