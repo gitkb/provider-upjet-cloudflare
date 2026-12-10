@@ -1,0 +1,59 @@
+name: Release provider packages
+
+# Pushing a tag v<upstream version>-gitkb.<n> (for example v2.0.2-gitkb.1) on a
+# commit of main publishes the packages as <group>-<tag> to ECR and GHCR. The
+# run summary lists each repository:tag@digest to pin. See docs/fork-releases.md.
+
+on:
+  push:
+    tags: ['v*-gitkb.*']
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'gitkb/provider-upjet-cloudflare'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Refuse anything but a fork version on a commit of main
+        id: check
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-gitkb\.[1-9][0-9]*$ ]]; then
+            echo "::error::$VERSION is not a fork version (v<major>.<minor>.<patch>-gitkb.<n>)"
+            exit 1
+          fi
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+            echo "::error::$VERSION points at $GITHUB_SHA, which is not on main"
+            exit 1
+          fi
+          printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: verify
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+    uses: ./.github/workflows/publish-packages.yml
+    with:
+      ref: ${{ github.sha }}
+      version: ${{ needs.verify.outputs.version }}
+      tag: ${{ needs.verify.outputs.version }}

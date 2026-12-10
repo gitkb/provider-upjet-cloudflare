@@ -5,7 +5,7 @@ The release and rollout procedure is shared across the Upjet providers. See the 
 
 ## Repo specifics
 
-- Terraform provider and OpenTofu versions are pinned in two places: `Makefile` and `.github/workflows/publish.yml`.
+- Terraform provider and OpenTofu versions are pinned in the `Makefile`. This fork has no `publish.yml`; it releases as [docs/fork-releases.md](../fork-releases.md) describes.
 - Commit `examples-generated` after regeneration.
 - v2.0.0 is a MAJOR (CRD-breaking removals); see `docs/migration/` and the org-gitops runbook for the list. Only
   `TrustAccessApplication` and `TrustOrganization` are used by wildbit and were unaffected.
