@@ -1,0 +1,19 @@
+Late-initialize maps whose values are structs (Terraform map-of-object
+attributes, e.g. cloudflare_zero_trust_gateway_settings settings.regions in
+Terraform provider 5.30.0). Upjet v2.5.1 rejects them with "map items of
+kind struct is not supported", which fails every observe.
+
+--- a/github.com/crossplane/upjet/v2/pkg/resource/lateinit.go
++++ b/github.com/crossplane/upjet/v2/pkg/resource/lateinit.go
+@@ -412,6 +412,11 @@
+ 		// else if dealing with a slice of slices
+ 		case reflect.Slice:
+ 			_, err = li.handleSlice(cName, item.Elem(), observedFieldValue.MapIndex(k))
++		// map values are not addressable: late-initialize the item from a copy
++		case reflect.Struct:
++			observedItem := reflect.New(observedFieldValue.Type().Elem())
++			observedItem.Elem().Set(observedFieldValue.MapIndex(k))
++			_, err = li.handleStruct(cName, item.Interface(), observedItem.Interface())
+ 		case reflect.String, reflect.Bool, reflect.Int, reflect.Uint,
+ 			reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+ 			reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
