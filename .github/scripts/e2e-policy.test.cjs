@@ -591,6 +591,35 @@ test('required collection attempts every command and propagates real failures to
   }
 });
 
+test('trusted setup preserves the configured runner cluster and derives its context once', () => {
+  const workflow = readFileSync(new URL('../workflows/e2e.yaml', 'file://' + __filename), 'utf8');
+  const setup = workflow.split('      - name: Isolate the E2E kubeconfig\n')[1].split('\n      - name:')[0];
+  const lines = setup.split('        run: |\n')[1].trimEnd().split('\n');
+  const end = lines.findIndex(line => line.trim() && !line.startsWith('          '));
+  const script = (end < 0 ? lines : lines.slice(0, end)).map(line => line.slice(10)).join('\n');
+  const directory = mkdtempSync(join(tmpdir(), 'e2e-runner-cluster-'));
+  try {
+    const output = join(directory, 'github-env');
+    const kubeconfig = join(directory, 'job.kubeconfig');
+    for (const [configured, valid] of [[undefined, true], ['runner.e2e-dedicated', true],
+      ['', false], ['invalid cluster', false], ['Runner', false], ['runner\nKIND_CLUSTER_NAME=local-dev', false]]) {
+      writeFileSync(output, '');
+      const env = {...process.env, E2E_KUBECONFIG: kubeconfig, GITHUB_ENV: output,
+        E2E_KUBE_CONTEXT: 'unrelated-runner-context'};
+      if (configured === undefined) delete env.KIND_CLUSTER_NAME;
+      else env.KIND_CLUSTER_NAME = configured;
+      const result = spawnSync('bash', ['-e', '-c', script], {cwd: directory, env, encoding: 'utf8'});
+      assert.ifError(result.error);
+      assert.equal(result.status === 0, valid, result.stderr);
+      const cluster = configured ?? 'local-dev';
+      assert.equal(readFileSync(output, 'utf8'), valid ?
+        'KUBECONFIG=' + kubeconfig + '\nKIND_CLUSTER_NAME=' + cluster + '\nE2E_KUBE_CONTEXT=kind-' + cluster + '\n' : '');
+    }
+  } finally {
+    rmSync(directory, {recursive: true, force: true});
+  }
+});
+
 test('cluster context proof gates post-test actions and binds them to the isolated Kind configuration', async () => {
   const workflow = readFileSync(new URL('../workflows/e2e.yaml', 'file://' + __filename), 'utf8');
   const makefile = readFileSync(new URL('../../Makefile', 'file://' + __filename), 'utf8');
@@ -631,18 +660,19 @@ test('cluster context proof gates post-test actions and binds them to the isolat
 printf 'kind:%s\n' "$*" >> "$CALL_TRACE"
 if [ "$1 $2" = 'get clusters' ]; then
   [ "$FAIL_BOOTSTRAP" != discovery ] || exit 42
-  if [ "$EXISTING_KIND" = 1 ]; then echo local-dev; fi
+  if [ "$EXPECTED_CLUSTER" != local-dev ]; then echo local-dev; fi
+  if [ "$EXISTING_KIND" = 1 ]; then echo "$EXPECTED_CLUSTER"; fi
   exit 0
 fi
 if [ "$1 $2" = 'create cluster' ]; then
-  [ "$3" = --name ] && [ "$4" = local-dev ] && [ "$5" = --kubeconfig ] && [ "$6" = "$EXPECTED_CONFIG" ] || exit 97
+  [ "$3" = --name ] && [ "$4" = "$EXPECTED_CLUSTER" ] && [ "$5" = --kubeconfig ] && [ "$6" = "$EXPECTED_CONFIG" ] || exit 97
   [ "$FAIL_BOOTSTRAP" != create ] || exit 42
   exit 0
 fi
 if [ "$1 $2" = 'get kubeconfig' ]; then
-  [ "$3" = --name ] && [ "$4" = local-dev ] || exit 97
+  [ "$3" = --name ] && [ "$4" = "$EXPECTED_CLUSTER" ] || exit 97
   [ "$FAIL_BOOTSTRAP" != kubeconfig ] || exit 42
-  if [ "$FAIL_BOOTSTRAP" = context ]; then echo unrelated-context; else echo kind-local-dev; fi
+  if [ "$FAIL_BOOTSTRAP" = context ]; then echo unrelated-context; else echo "$EXPECTED_CONTEXT"; fi
   exit 0
 fi
 exit 98
@@ -653,12 +683,12 @@ printf 'kubectl:%s\n' "$*" >> "$CALL_TRACE"
 config=$2
 shift 2
 if [ "$1 $2" = 'config use-context' ]; then
-  [ "$3" = kind-local-dev ] && grep -Fx kind-local-dev "$config" >/dev/null || exit 96
-  printf '%s\n' kind-local-dev current-context=kind-local-dev > "$config"
+  [ "$3" = "$EXPECTED_CONTEXT" ] && grep -Fx "$EXPECTED_CONTEXT" "$config" >/dev/null || exit 96
+  printf '%s\n' "$EXPECTED_CONTEXT" "current-context=$EXPECTED_CONTEXT" > "$config"
   exit 0
 fi
-[ "$1" = --context ] && [ "$2" = kind-local-dev ] || exit 95
-grep -Fx kind-local-dev "$config" >/dev/null || exit 96
+[ "$1" = --context ] && [ "$2" = "$EXPECTED_CONTEXT" ] || exit 95
+grep -Fx "$EXPECTED_CONTEXT" "$config" >/dev/null || exit 96
 shift 2
 if [ "$1" = cluster-info ] && [ "$2" != dump ]; then
   [ "$FAIL_BOOTSTRAP" != probe ] || exit 42
@@ -698,18 +728,25 @@ exit 98
       {name: 'missing-isolated-config', missing: 'config', ready: true},
       {name: 'missing-explicit-context', missing: 'context', ready: true},
     ];
-    for (const scenario of scenarios) {
+    for (const scenario of [undefined, 'runner.e2e-dedicated'].flatMap(configuredCluster =>
+      scenarios.map(scenario => ({...scenario, configuredCluster})))) {
+      const {configuredCluster} = scenario;
+      const expectedCluster = configuredCluster ?? 'local-dev';
+      const expectedContext = 'kind-' + expectedCluster;
       writeFileSync(trace, '');
       writeFileSync(output, '');
       writeFileSync(environment, '');
       writeFileSync(foreignConfig, 'unrelated-runner-current-context');
       rmSync(kubeconfig, {force: true});
       const env = {...process.env, HOME: home, RUNNER_TEMP: directory,
-        KUBECONFIG: foreignConfig, E2E_KUBECONFIG: kubeconfig, E2E_KUBE_CONTEXT: 'kind-local-dev', KIND_CLUSTER_NAME: 'local-dev',
+        KUBECONFIG: foreignConfig, E2E_KUBECONFIG: kubeconfig, E2E_KUBE_CONTEXT: 'unrelated-runner-context',
+        EXPECTED_CLUSTER: expectedCluster, EXPECTED_CONTEXT: expectedContext,
         EXPECTED_CONFIG: kubeconfig, GITHUB_OUTPUT: output, GITHUB_ENV: environment, CALL_TRACE: trace,
         EXISTING_KIND: scenario.existing === false ? '0' : '1', FAIL_BOOTSTRAP: scenario.bootstrap || '',
         FAIL_RENDER: scenario.render ? '1' : '0', FAIL_LATE: scenario.late || '',
         UPTEST_CLOUD_CREDENTIALS: 'synthetic-fixture', UPTEST_DATASOURCE: 'fixture: value'};
+      if (configuredCluster === undefined) delete env.KIND_CLUSTER_NAME;
+      else env.KIND_CLUSTER_NAME = configuredCluster;
       const run = (script, environment = env) => {
         const result = spawnSync('bash', ['-e', '-c', script], {cwd: directory, env: environment, encoding: 'utf8'});
         assert.ifError(result.error);
@@ -718,8 +755,11 @@ exit 98
       const isolated = run(shell('Isolate the E2E kubeconfig'));
       assert.equal(isolated.status, 0, isolated.stderr);
       const exported = readFileSync(environment, 'utf8');
-      assert.equal(exported, 'KUBECONFIG=' + kubeconfig + '\n');
-      env.KUBECONFIG = exported.trim().slice('KUBECONFIG='.length);
+      assert.equal(exported, 'KUBECONFIG=' + kubeconfig + '\nKIND_CLUSTER_NAME=' + expectedCluster + '\nE2E_KUBE_CONTEXT=' + expectedContext + '\n');
+      Object.assign(env, Object.fromEntries(exported.trimEnd().split('\n').map(line => {
+        const separator = line.indexOf('=');
+        return [line.slice(0, separator), line.slice(separator + 1)];
+      })));
       const prepared = run(shell('Prepare Uptest'));
       const bound = prepared.status === 0 ? run(bootstrap) : null;
       const ready = readFileSync(output, 'utf8').includes('ready=true\n');
@@ -728,7 +768,7 @@ exit 98
       const tests = deployed?.status === 0 ? run(shell('Run Uptest')) : null;
       if (scenario.changed) {
         writeFileSync(foreignConfig, 'changed-unrelated-runner-current-context');
-        writeFileSync(kubeconfig, 'kind-local-dev\ncurrent-context=unrelated-context\n');
+        writeFileSync(kubeconfig, expectedContext + '\ncurrent-context=unrelated-context\n');
       }
       const foreignBeforePost = readFileSync(foreignConfig, 'utf8');
       const postEnv = {...env};
@@ -753,10 +793,13 @@ exit 98
         assert.equal(cleaned.status, 0, cleaned.stderr);
         assert.equal(postCalls.filter(call => call.startsWith('kubectl:')).length, 4);
         for (const call of postCalls.filter(call => call.startsWith('kubectl:'))) {
-          assert.ok(call.startsWith('kubectl:--kubeconfig ' + kubeconfig + ' --context kind-local-dev '), call);
+          assert.ok(call.startsWith('kubectl:--kubeconfig ' + kubeconfig + ' --context ' + expectedContext + ' '), call);
         }
         assert.ok(postCalls.some(call => call.endsWith(' delete managed --all')));
         assert.equal(statSync(kubeconfig).mode & 0o777, 0o600);
+      }
+      if (configuredCluster !== undefined) {
+        assert.doesNotMatch(afterPost, /--name local-dev(?: |$)|--context kind-local-dev(?: |$)/m, 'dedicated runner cluster must not touch the separate local-dev cluster');
       }
       if (scenario.existing !== false) assert.doesNotMatch(afterPost, /kind:create cluster/);
       if (scenario.render) assert.doesNotMatch(afterPost, /kind:|kubectl:/);
@@ -771,7 +814,7 @@ exit 98
           E2E_ARTIFACT_RESULT: ready ? 'success' : 'skipped',
           E2E_CLEANUP_RESULT: !cleaned ? 'skipped' : cleaned.status === 0 ? 'success' : 'failure'}});
       const expected = !ready || scenario.missing || ['helm', 'provider', 'setup'].includes(scenario.late) ? 'error' : scenario.late === 'test' ? 'failure' : 'success';
-      assert.equal(reports[0].state, expected, scenario.name);
+      assert.equal(reports[0].state, expected, expectedCluster + ': ' + scenario.name);
     }
   } finally {
     rmSync(directory, {recursive: true, force: true});

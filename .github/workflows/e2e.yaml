@@ -80,9 +80,6 @@ jobs:
 
   uptest:
     needs: [authorize, pending]
-    env:
-      KIND_CLUSTER_NAME: local-dev
-      E2E_KUBE_CONTEXT: kind-local-dev
     outputs:
       private_executor_result: ${{ steps.private_executor.outcome }}
       test_result: ${{ steps.uptest.outcome }}
@@ -109,7 +106,17 @@ jobs:
         env:
           E2E_KUBECONFIG: ${{ runner.temp }}/cloudflare-e2e-${{ github.run_id }}-${{ github.run_attempt }}.kubeconfig
         run: |
-          printf 'KUBECONFIG=%s\n' "$E2E_KUBECONFIG" >> "$GITHUB_ENV"
+          kind_cluster_name="${KIND_CLUSTER_NAME-local-dev}"
+          # Match Kind's pinned name contract before writing environment values.
+          if [[ ! "$kind_cluster_name" =~ ^[a-z0-9.-]+$ ]]; then
+            echo '::error::The runner Kind cluster name is empty or invalid.'
+            exit 1
+          fi
+          {
+            printf 'KUBECONFIG=%s\n' "$E2E_KUBECONFIG"
+            printf 'KIND_CLUSTER_NAME=%s\n' "$kind_cluster_name"
+            printf 'E2E_KUBE_CONTEXT=kind-%s\n' "$kind_cluster_name"
+          } >> "$GITHUB_ENV"
       # Revalidate after acquiring the execution queue slot, including job-only
       # retries whose admission outputs and event payload retain old privacy.
       - name: Checkout trusted execution policy
