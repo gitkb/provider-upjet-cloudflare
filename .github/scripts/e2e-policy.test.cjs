@@ -282,7 +282,9 @@ test('workflow isolates trusted policy/reporting code from PR execution', () => 
   'execution must recheck live privacy from trusted code before PR checkout and credentials');
   assert.match(execution.slice(0, privacyCheck), /persist-credentials: false/);
   assert.doesNotMatch(execution.slice(0, privacyCheck), /submodules: true|make |secrets\./);
-  assert.match(execution, /persist-credentials: false/);
+  const approvedCheckoutStep = execution.split('      - name: Checkout the approved internal commit\n')[1].split('\n      - name:')[0];
+  assert.match(approvedCheckoutStep, /ref: \$\{\{ needs\.authorize\.outputs\.head_sha \}\}/);
+  assert.match(approvedCheckoutStep, /persist-credentials: false/);
   assert.match(execution, /permissions:\n      contents: read/);
   assert.doesNotMatch(execution, /statuses: write|pull-requests: write|GH_TOKEN:|GITHUB_TOKEN:|gh pr checkout/);
   assert.match(execution, /concurrency:\n      group: privileged-e2e-\$\{\{ github\.repository \}\}\n      cancel-in-progress: false\n      queue: max/);
@@ -354,7 +356,11 @@ test('the actual result job distinguishes test outcomes from incomplete executio
   assert.match(workflow, /name: Run Uptest\n        id: uptest/);
   assert.match(resultJob, /E2E_PRIVATE_EXECUTOR_RESULT: \$\{\{ needs\.uptest\.outputs\.private_executor_result \}\}/);
   assert.match(resultJob, /E2E_TEST_RESULT: \$\{\{ needs\.uptest\.outputs\.test_result \}\}/);
-  for (const [executionResult, privateExecutorResult, testResult, expected] of [
+  for (const step of ['dump', 'artifact', 'cleanup']) {
+    assert.match(workflow, new RegExp(`${step}_result: \\$\\{\\{ steps\\.${step}\\.outcome \\}\\}`));
+    assert.match(resultJob, new RegExp(`E2E_${step.toUpperCase()}_RESULT: \\$\\{\\{ needs\\.uptest\\.outputs\\.${step}_result \\}\\}`));
+  }
+  for (const [executionResult, privateExecutorResult, testResult, expected, postResults = {}] of [
     ['success', 'success', 'success', 'success'],
     ['failure', 'success', 'failure', 'failure'],
     ['failure', 'failure', 'skipped', 'error'],
@@ -366,6 +372,10 @@ test('the actual result job distinguishes test outcomes from incomplete executio
     ['cancelled', 'success', 'success', 'error'],
     ['cancelled', 'success', 'failure', 'error'],
     ['skipped', '', '', 'error'],
+    ...['DUMP', 'ARTIFACT', 'CLEANUP'].flatMap(step =>
+      ['failure', 'skipped', 'cancelled', ''].map(outcome =>
+        ['failure', 'success', 'failure', 'error', {[`E2E_${step}_RESULT`]: outcome}])),
+    ['failure', 'success', 'success', 'error', {E2E_ARTIFACT_RESULT: 'failure'}],
   ]) {
     const reports = [];
     const statusContext = 'Uptest-0123456789abcdef';
@@ -374,7 +384,9 @@ test('the actual result job distinguishes test outcomes from incomplete executio
       STATUS_CONTEXT: statusContext, E2E_STATUS_CONTEXT: statusContext,
       EXECUTION_RESULT: executionResult, E2E_RESULT: executionResult,
       E2E_PRIVATE_EXECUTOR_RESULT: privateExecutorResult, E2E_TEST_RESULT: testResult,
+      E2E_DUMP_RESULT: 'success', E2E_ARTIFACT_RESULT: 'success', E2E_CLEANUP_RESULT: 'success',
       PENDING_RESULT: 'failure', E2E_PENDING_RESULT: 'failure',
+      ...postResults,
     };
     const mockRequire = path => {
       assert.equal(path, './.github/scripts/e2e-policy.cjs');
@@ -427,7 +439,7 @@ test('actual workflow setup failures skip the measured test and report incomplet
   const setupScript = unindent(preparation.split('        run: |\n')[1]);
   const testCommand = testStep.match(/\n        run: (.+)/)[1];
   assert.equal(testCommand, 'make uptest UPTEST_SETUP_SCRIPT=');
-  assert.match(setupScript, /make local-deploy uptest\.setup/);
+  assert.match(setupScript, /make uptest\.render[\s\S]*make --question uptest\.setup[\s\S]*make local-deploy\nmake uptest\.setup/);
   assert.doesNotMatch(preparation, /id: uptest/);
   assert.match(preparation, /UPTEST_CLOUD_CREDENTIALS: \$\{\{ secrets\.UPTEST_CLOUD_CREDENTIALS \}\}/);
   assert.doesNotMatch(testStep, /make e2e|make local-deploy|mkdir |printf /);
@@ -441,24 +453,35 @@ test('actual workflow setup failures skip the measured test and report incomplet
   const directory = mkdtempSync(join(tmpdir(), 'e2e-policy-'));
   try {
     mkdirSync(join(directory, 'bin'));
-    writeFileSync(join(directory, 'bin/make'), '#!/bin/sh\nfor target in "$@"; do\n  case "$target" in *=*) continue;; esac\n  echo "$target" >> "$MAKE_TRACE"\n  if [ "$target" = "$FAIL_TARGET" ]; then exit 42; fi\ndone\n', {mode: 0o755});
-    for (const [failTarget, expectedTargets, expected] of [
-      ['local-deploy', ['local-deploy'], 'error'],
-      ['uptest.setup', ['local-deploy', 'uptest.setup'], 'error'],
-      ['uptest', ['local-deploy', 'uptest.setup', 'uptest'], 'failure'],
-      ['', ['local-deploy', 'uptest.setup', 'uptest'], 'success'],
+    writeFileSync(join(directory, 'bin/make'), '#!/bin/sh\nif [ "$1" = --question ]; then\n  echo question-uptest.setup >> "$MAKE_TRACE"\n  exit "$SETUP_TARGET_STATUS"\nfi\nfor target in "$@"; do\n  case "$target" in *=*) continue;; esac\n  echo "$target" >> "$MAKE_TRACE"\n  if [ "$target" = "$FAIL_TARGET" ]; then\n    echo "$PRIVATE_DIAGNOSTIC"\n    echo "$PRIVATE_DIAGNOSTIC" >&2\n    exit 42\n  fi\ndone\n', {mode: 0o755});
+    const prepared = ['uptest.render', 'question-uptest.setup'];
+    for (const [failTarget, expectedTargets, expected, credentials = 'synthetic-fixture', queryStatus = '1'] of [
+      ['uptest.render', ['uptest.render'], 'error'],
+      ['', prepared, 'error', 'synthetic-fixture', '2'],
+      ['', [], 'error', ''],
+      ['local-deploy', [...prepared, 'local-deploy'], 'error'],
+      ['uptest.setup', [...prepared, 'local-deploy', 'uptest.setup'], 'error'],
+      ['uptest', [...prepared, 'local-deploy', 'uptest.setup', 'uptest'], 'failure'],
+      ['', [...prepared, 'local-deploy', 'uptest.setup', 'uptest'], 'success'],
+      ['', [...prepared, 'local-deploy', 'uptest.setup', 'uptest'], 'success', 'synthetic-fixture', '0'],
     ]) {
       const trace = join(directory, 'trace');
       writeFileSync(trace, '');
+      rmSync(join(directory, '.work'), {recursive: true, force: true});
       const env = {...process.env, PATH: `${join(directory, 'bin')}:${process.env.PATH}`,
-        MAKE_TRACE: trace, FAIL_TARGET: failTarget, UPTEST_DATASOURCE: 'fixture-data'};
+        MAKE_TRACE: trace, FAIL_TARGET: failTarget, RUNNER_TEMP: directory,
+        SETUP_TARGET_STATUS: queryStatus, PRIVATE_DIAGNOSTIC: 'synthetic-private-render-diagnostic',
+        UPTEST_DATASOURCE: failTarget === 'uptest.render' ? 'x: [' : 'fixture-data',
+        UPTEST_CLOUD_CREDENTIALS: credentials};
       const setup = spawnSync('bash', ['-e', '-c', setupScript], {cwd: directory, env, encoding: 'utf8'});
       assert.ifError(setup.error);
+      if (failTarget === 'uptest.render') assert.doesNotMatch(setup.stdout + setup.stderr, /synthetic-private-render-diagnostic/);
       const tests = setup.status === 0 ? spawnSync('bash', ['-e', '-c', testCommand],
         {cwd: directory, env, encoding: 'utf8'}) : null;
       if (tests) assert.ifError(tests.error);
-      assert.deepEqual(readFileSync(trace, 'utf8').trim().split('\n'), expectedTargets);
-      assert.equal(readFileSync(join(directory, '.work/uptest-datasource.yaml'), 'utf8'), 'fixture-data\n');
+      const called = readFileSync(trace, 'utf8').trim();
+      assert.deepEqual(called ? called.split('\n') : [], expectedTargets);
+      if (credentials) assert.equal(readFileSync(join(directory, '.work/uptest-datasource.yaml'), 'utf8'), env.UPTEST_DATASOURCE + '\n');
       const testResult = !tests ? 'skipped' : tests.status === 0 ? 'success' : 'failure';
       const executionResult = setup.status === 0 && tests.status === 0 ? 'success' : 'failure';
       const reports = [];
@@ -466,8 +489,30 @@ test('actual workflow setup failures skip the measured test and report incomplet
         {info: () => {}}, {env: {APPROVED_SHA: approvedSha, E2E_HEAD_SHA: approvedSha,
           STATUS_CONTEXT: 'Uptest-0123456789abcdef', E2E_STATUS_CONTEXT: 'Uptest-0123456789abcdef',
           EXECUTION_RESULT: executionResult, E2E_RESULT: executionResult,
-          E2E_PRIVATE_EXECUTOR_RESULT: 'success', E2E_TEST_RESULT: testResult}});
+          E2E_PRIVATE_EXECUTOR_RESULT: 'success', E2E_TEST_RESULT: testResult,
+          E2E_DUMP_RESULT: 'success', E2E_ARTIFACT_RESULT: 'success', E2E_CLEANUP_RESULT: 'success'}});
       assert.equal(reports[0].state, expected, failTarget);
+    }
+  } finally {
+    rmSync(directory, {recursive: true, force: true});
+  }
+});
+
+test('workflow preparation rejects legacy capabilities before deployment', () => {
+  const workflow = readFileSync(new URL('../workflows/e2e.yaml', `file://${__filename}`), 'utf8');
+  const preparation = workflow.split('      - name: Prepare Uptest\n')[1].split('\n      - name: Run Uptest')[0];
+  const script = preparation.split('        run: |\n')[1].trimEnd().split('\n').map(line => line.slice(10)).join('\n');
+  const directory = mkdtempSync(join(tmpdir(), 'e2e-legacy-'));
+  try {
+    const marker = join(directory, 'deployed');
+    for (const render of ['', 'uptest.render:\n\t@true\n']) {
+      writeFileSync(join(directory, 'Makefile'), render + 'local-deploy:\n\t@touch "$(DEPLOY_MARKER)"\n');
+      const result = spawnSync('bash', ['-e', '-c', script], {cwd: directory, encoding: 'utf8',
+        env: {...process.env, RUNNER_TEMP: directory, DEPLOY_MARKER: marker,
+          UPTEST_CLOUD_CREDENTIALS: 'synthetic-fixture', UPTEST_DATASOURCE: 'fixture: value'}});
+      assert.ifError(result.error);
+      assert.notEqual(result.status, 0);
+      assert.throws(() => readFileSync(marker), {code: 'ENOENT'});
     }
   } finally {
     rmSync(directory, {recursive: true, force: true});
@@ -511,12 +556,17 @@ test('the real credential hook fails in preparation and is disabled only for the
       writeFileSync(kubectlTrace, '');
       writeFileSync(uptestTrace, '');
       const env = {...process.env, KUBECTL_TRACE: kubectlTrace, UPTEST_TRACE: uptestTrace,
-        FAIL_SETUP: failSetup, UPTEST_CLOUD_CREDENTIALS: 'synthetic-fixture', UPTEST_DATASOURCE: 'fixture-data'};
+        FAIL_SETUP: failSetup, RUNNER_TEMP: directory,
+        UPTEST_CLOUD_CREDENTIALS: 'synthetic-fixture', UPTEST_DATASOURCE: 'fixture-data'};
       const setup = spawnSync('bash', ['-e', '-c', setupScript], {cwd: directory, env, encoding: 'utf8'});
       assert.ifError(setup.error);
       assert.equal(setup.status === 0, failSetup === '0', setup.stderr);
       assert.ok(readFileSync(kubectlTrace, 'utf8').includes('apply\n'));
       const setupCalls = readFileSync(kubectlTrace, 'utf8');
+      const renderArguments = readFileSync(uptestTrace, 'utf8').split('\n');
+      assert.ok(renderArguments.includes('--render-only'));
+      assert.ok(renderArguments.includes('--setup-script='));
+      writeFileSync(uptestTrace, '');
       const tests = setup.status === 0 ? spawnSync('bash', ['-e', '-c', testCommand],
         {cwd: directory, env, encoding: 'utf8'}) : null;
       if (tests) {assert.ifError(tests.error); assert.equal(tests.status, 0, tests.stderr);}
@@ -533,6 +583,7 @@ test('the real credential hook fails in preparation and is disabled only for the
         STATUS_CONTEXT: f.outputs.status_context, E2E_STATUS_CONTEXT: f.outputs.status_context,
         EXECUTION_RESULT: result, E2E_RESULT: result,
         E2E_PRIVATE_EXECUTOR_RESULT: 'success', E2E_TEST_RESULT: tests ? 'success' : 'skipped',
+        E2E_DUMP_RESULT: 'success', E2E_ARTIFACT_RESULT: 'success', E2E_CLEANUP_RESULT: 'success',
       }});
       assert.equal(f.history[0].state, tests ? 'success' : 'error');
       if (tests) {

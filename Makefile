@@ -283,8 +283,13 @@ CROSSPLANE_NAMESPACE = crossplane-system
 # - UPTEST_DATASOURCE_PATH (optional), please see https://github.com/crossplane/uptest#injecting-dynamic-values-and-datasource
 UPTEST_SETUP_SCRIPT ?= cluster/test/setup.sh
 
-.PHONY: uptest.prepare uptest.setup
+.PHONY: uptest.prepare uptest.setup uptest.render
 uptest.prepare: $(UPTEST) $(KUBECTL) $(CHAINSAW) $(CROSSPLANE_CLI)
+
+uptest.render: uptest.prepare
+	@$(INFO) rendering automated tests
+	@KUBECTL=$(KUBECTL) CHAINSAW=$(CHAINSAW) CROSSPLANE_CLI=$(CROSSPLANE_CLI) CROSSPLANE_NAMESPACE=$(CROSSPLANE_NAMESPACE) $(UPTEST) e2e "${UPTEST_EXAMPLE_LIST}" --data-source="${UPTEST_DATASOURCE_PATH}" --setup-script= --render-only --default-conditions="Test" || $(FAIL)
+	@$(OK) rendering automated tests
 
 uptest.setup: uptest.prepare
 	@if [ -n "$(UPTEST_SETUP_SCRIPT)" ]; then \

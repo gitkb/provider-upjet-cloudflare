@@ -83,6 +83,9 @@ jobs:
     outputs:
       private_executor_result: ${{ steps.private_executor.outcome }}
       test_result: ${{ steps.uptest.outcome }}
+      dump_result: ${{ steps.dump.outcome }}
+      artifact_result: ${{ steps.artifact.outcome }}
+      cleanup_result: ${{ steps.cleanup.outcome }}
     if: >-
       github.event.repository.private == true &&
       needs.authorize.outputs.private_repository == 'true' &&
@@ -139,10 +142,25 @@ jobs:
         env:
           UPTEST_DATASOURCE: ${{ secrets.UPTEST_DATASOURCE }}
           UPTEST_CLOUD_CREDENTIALS: ${{ secrets.UPTEST_CLOUD_CREDENTIALS }}
+          UPTEST_EXAMPLE_LIST: ${{ needs.authorize.outputs.example_list }}
+          UPTEST_DATASOURCE_PATH: .work/uptest-datasource.yaml
+          UPTEST_UPDATE_PARAMETER: ""
         run: |
+          : "${UPTEST_CLOUD_CREDENTIALS:?UPTEST_CLOUD_CREDENTIALS is required for private E2E}"
+          umask 077
           mkdir -p .work
           printf '%s\n' "$UPTEST_DATASOURCE" > .work/uptest-datasource.yaml
-          make local-deploy uptest.setup
+          render_dir="$(mktemp -d "$RUNNER_TEMP/uptest-render.XXXXXX")"
+          trap 'rm -rf "$render_dir"' EXIT
+          if ! UPTEST_TEST_DIR="$render_dir" make uptest.render >/dev/null 2>&1; then
+            echo '::error::Uptest preparation failed; verify the private datasource and approved examples.'
+            exit 1
+          fi
+          # A phony target is normally out of date (exit 1); exit 2 is an error,
+          # including an approved head that does not provide the setup target.
+          if make --question uptest.setup; then :; else test "$?" -eq 1; fi
+          make local-deploy
+          make uptest.setup
       - name: Run Uptest
         id: uptest
         env:
@@ -153,19 +171,24 @@ jobs:
           UPTEST_UPDATE_PARAMETER: ""
         run: make uptest UPTEST_SETUP_SCRIPT=
       - name: Collect Cluster Dump
+        id: dump
         if: always() && steps.checkout.outcome == 'success'
         run: make controlplane.dump
       - name: Upload Cluster Dump
+        id: artifact
         if: always() && steps.checkout.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: controlplane-dump
           path: ./_output/controlplane-dump
+          if-no-files-found: error
       - name: Cleanup
+        id: cleanup
         if: always() && steps.checkout.outcome == 'success'
         run: |
-          eval "$(make --no-print-directory build.vars)"
-          ${KUBECTL} delete managed --all || true
+          build_vars="$(make --no-print-directory build.vars)"
+          eval "$build_vars"
+          ${KUBECTL} delete managed --all
 
   result:
     needs: [authorize, pending, uptest]
@@ -199,14 +222,20 @@ jobs:
           EXECUTION_RESULT: ${{ needs.uptest.result }}
           E2E_PRIVATE_EXECUTOR_RESULT: ${{ needs.uptest.outputs.private_executor_result }}
           E2E_TEST_RESULT: ${{ needs.uptest.outputs.test_result }}
+          E2E_DUMP_RESULT: ${{ needs.uptest.outputs.dump_result }}
+          E2E_ARTIFACT_RESULT: ${{ needs.uptest.outputs.artifact_result }}
+          E2E_CLEANUP_RESULT: ${{ needs.uptest.outputs.cleanup_result }}
         with:
           script: |
             const {report} = require('./.github/scripts/e2e-policy.cjs');
             const privateExecutor = process.env.E2E_PRIVATE_EXECUTOR_RESULT;
             const testResult = process.env.E2E_TEST_RESULT;
             const result = process.env.EXECUTION_RESULT;
-            const state = privateExecutor === 'success' && testResult === 'failure' && result === 'failure' ? 'failure' :
-              privateExecutor === 'success' && testResult === 'success' && result === 'success' ? 'success' : 'error';
+            const completed = privateExecutor === 'success' &&
+              [process.env.E2E_DUMP_RESULT, process.env.E2E_ARTIFACT_RESULT,
+                process.env.E2E_CLEANUP_RESULT].every(outcome => outcome === 'success');
+            const state = completed && testResult === 'failure' && result === 'failure' ? 'failure' :
+              completed && testResult === 'success' && result === 'success' ? 'success' : 'error';
             const outcome = await report({github, context, headSha: process.env.APPROVED_SHA,
               statusContext: process.env.STATUS_CONTEXT, state});
             core.info(outcome.published ? 'E2E status updated.' :

@@ -32,8 +32,11 @@ This project adheres to the [Apache 2.0 License](LICENSE).
 
 **Privileged E2E execution is intentionally unavailable while this repository is
 public.** Ordinary pull-request CI remains available without E2E credentials.
-`/test-examples` requests fail with a private-executor-required message, even for
-same-repository branches and maintainer comments. Public workflow concurrency
+The public privileged workflow must remain disabled; comments do not trigger it
+or receive a policy response while it is disabled. If the workflow is enabled
+and receives a `/test-examples` request, its policy rejects public execution with
+a private-executor-required message, even for same-repository branches and
+maintainer comments. Public workflow concurrency
 groups are scheduling controls and cannot isolate privileged jobs from fork
 workflows. A separately reviewed private executor is required before restoring
 public-repository maintainer E2E testing. That executor must accept only trusted
