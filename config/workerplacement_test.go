@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/crossplane/crossplane-runtime/v2/pkg/feature"
 	"github.com/crossplane/upjet/v2/pkg/resource"
 	"github.com/crossplane/upjet/v2/pkg/terraform"
 
@@ -64,6 +65,48 @@ func TestScriptPlacementCanBeTurnedOff(t *testing.T) {
 			declared, _ := tc.want.(map[string]any)
 			if placement, _ := params["placement"].(map[string]any); declared["mode"] == nil && placement["mode"] != nil {
 				t.Fatalf("late initialization copied placement back into the spec: %v", placement)
+			}
+		})
+	}
+}
+
+// With management policies enabled, Upjet merges an initProvider placement
+// into the empty placement and ignores later changes to its keys, so the init
+// value is not turned off. Without them, initProvider is not used and the
+// observed placement is turned off like any undeclared one.
+func TestScriptInitPlacementIsLeftToInit(t *testing.T) {
+	smart := "smart"
+	tr := &script.Script{
+		Spec:   script.ScriptSpec{InitProvider: script.ScriptInitParameters{Placement: &script.PlacementInitParameters{Mode: &smart}}},
+		Status: script.ScriptStatus{AtProvider: script.ScriptObservation{Placement: &script.PlacementObservation{Mode: &smart}}},
+	}
+	tr.SetName("worker")
+	cfg := GetProviderNamespaced().Resources[tr.GetTerraformResourceType()]
+	for _, tc := range []struct {
+		name        string
+		policies    bool
+		want        map[string]any
+		wantIgnored []string
+	}{
+		{"management policies enabled", true, map[string]any{"mode": "smart"}, []string{`placement["mode"]`}},
+		{"management policies disabled", false, map[string]any{}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			flags := &feature.Flags{}
+			if tc.policies {
+				flags.Enable(feature.EnableBetaManagementPolicies)
+			}
+			producer, err := terraform.NewFileProducer(t.Context(), noopSecrets{}, t.TempDir(), tr, terraform.Setup{}, cfg, terraform.WithFileProducerFeatures(flags))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := producer.BuildMainTF()["resource"].(map[string]any)[tr.GetTerraformResourceType()].(map[string]any)[tr.GetName()].(map[string]any)
+			if !reflect.DeepEqual(p["placement"], tc.want) {
+				t.Fatalf("placement = %v, want %v", p["placement"], tc.want)
+			}
+			ignored, _ := p["lifecycle"].(map[string]any)["ignore_changes"].([]string)
+			if !reflect.DeepEqual(ignored, tc.wantIgnored) {
+				t.Fatalf("ignore_changes = %v, want %v", ignored, tc.wantIgnored)
 			}
 		})
 	}

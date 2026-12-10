@@ -41,7 +41,7 @@ func Configure() {
     if tr.GetDeletionTimestamp() == nil {
         var observedMode *string
         if tr.Status.AtProvider.Placement != nil { observedMode = tr.Status.AtProvider.Placement.Mode }
-        workerplacement.ClearRemoved(base, tr.Spec.InitProvider.Placement != nil, observedMode)
+        workerplacement.ClearRemoved(base, observedMode)
     }
     return workerartifact.Parameters(tr.Spec.Artifact, tr.Spec.ArtifactFiles, tr.GetDeletionTimestamp() != nil, "{{ .Terraform.ResourceType }}", base)
 {{ else }}    return base, json.TFParser.Unmarshal(p, &base)
