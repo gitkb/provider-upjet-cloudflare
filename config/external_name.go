@@ -121,22 +121,41 @@ func attributeAsExternalName(attr string) config.ExternalName {
 	}
 }
 
-// workersRouteExternalName keeps the Cloudflare route ID as the Crossplane
-// external name while using the provider's required zone_id/route_id import ID.
+// Refresh already supplies zone_id to the Cloudflare provider. Putting the
+// import ID in state makes Read request /zones/Z/workers/routes/Z/R.
 var workersRouteExternalName = config.ExternalName{
 	SetIdentifierArgumentFn: config.NopSetIdentifierArgument,
 	GetExternalNameFn:       config.IDAsExternalName,
 	GetIDFn: func(_ context.Context, externalName string, parameters, _ map[string]interface{}) (string, error) {
-		zoneID, ok := parameters["zone_id"].(string)
-		if !ok || zoneID == "" {
-			return "", fmt.Errorf("cannot determine workers route import ID: zone_id is required")
+		_, route, err := workersRouteIDs(externalName, parameters)
+		return route, err
+	},
+	GetImportIDFn: func(_ context.Context, externalName string, parameters, _ map[string]interface{}) (string, error) {
+		zone, route, err := workersRouteIDs(externalName, parameters)
+		if err != nil {
+			return "", err
 		}
-		if externalName == "" {
-			return "", fmt.Errorf("cannot determine workers route import ID: external name is required")
-		}
-		return zoneID + "/" + externalName, nil
+		return zone + "/" + route, nil
 	},
 	DisableNameInitializer: true,
+}
+
+func workersRouteIDs(externalName string, parameters map[string]interface{}) (string, string, error) {
+	zone, _ := parameters["zone_id"].(string)
+	if zone == "" {
+		return "", "", fmt.Errorf("workers route: zone_id is required")
+	}
+	if externalName == "" {
+		return "", "", fmt.Errorf("workers route: external name is required")
+	}
+	route, composite, err := extractLeafID(externalName, 2)
+	if err != nil {
+		return "", "", err
+	}
+	if composite && externalName != zone+"/"+route {
+		return "", "", fmt.Errorf("workers route: external name does not match zone_id")
+	}
+	return zone, route, nil
 }
 
 func extractLeafID(externalName string, expectedSegments int) (string, bool, error) {

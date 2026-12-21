@@ -9,36 +9,36 @@ import (
 )
 
 func TestWorkersRouteExternalName(t *testing.T) {
-	tests := map[string]struct {
-		externalName string
-		parameters   map[string]interface{}
-		want         string
-		wantErr      bool
+	const zone = "d9b8169cf1a3c5cc37fe5040cc7b0db7"
+	const route = "394ecb2c6017461c868c101d64ded9af"
+	cfg := ExternalNameConfigs["cloudflare_workers_route"]
+	for name, tc := range map[string]struct {
+		external, zoneID string
+		wantErr          bool
 	}{
-		"builds Terraform import ID": {
-			externalName: "394ecb2c6017461c868c101d64ded9af",
-			parameters:   map[string]interface{}{"zone_id": "d9b8169cf1a3c5cc37fe5040cc7b0db7"},
-			want:         "d9b8169cf1a3c5cc37fe5040cc7b0db7/394ecb2c6017461c868c101d64ded9af",
-		},
-		"requires zone ID": {
-			externalName: "394ecb2c6017461c868c101d64ded9af",
-			parameters:   map[string]interface{}{},
-			wantErr:      true,
-		},
-		"requires route ID": {
-			parameters: map[string]interface{}{"zone_id": "d9b8169cf1a3c5cc37fe5040cc7b0db7"},
-			wantErr:    true,
-		},
-	}
-
-	for name, tc := range tests {
+		"existing route":   {route, zone, false},
+		"same zone import": {zone + "/" + route, zone, false},
+		"missing zone":     {route, "", true},
+		"missing route":    {"", zone, true},
+		"empty leaf":       {zone + "/", zone, true},
+		"wrong zone":       {"other/" + route, zone, true},
+		"extra segment":    {zone + "/" + zone + "/" + route, zone, true},
+	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := workersRouteExternalName.GetIDFn(context.Background(), tc.externalName, tc.parameters, nil)
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("GetIDFn() error = %v, wantErr %t", err, tc.wantErr)
+			params := map[string]interface{}{}
+			if tc.zoneID != "" {
+				params["zone_id"] = tc.zoneID
 			}
-			if got != tc.want {
-				t.Fatalf("GetIDFn() = %q, want %q", got, tc.want)
+			id, err := cfg.GetIDFn(context.Background(), tc.external, params, nil)
+			if (err != nil) != tc.wantErr || (!tc.wantErr && id != route) {
+				t.Fatalf("refresh ID = %q, err = %v, expected leaf %q or wantErr=%t", id, err, route, tc.wantErr)
+			}
+			if cfg.GetImportIDFn == nil {
+				t.Fatal("missing separate Terraform import ID function")
+			}
+			imp, err := cfg.GetImportIDFn(context.Background(), tc.external, params, nil)
+			if (err != nil) != tc.wantErr || (!tc.wantErr && imp != zone+"/"+route) {
+				t.Fatalf("import ID = %q, err = %v, wantErr=%t", imp, err, tc.wantErr)
 			}
 		})
 	}
