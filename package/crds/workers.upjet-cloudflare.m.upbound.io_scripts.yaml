@@ -59,8 +59,118 @@ spec:
           spec:
             description: ScriptSpec defines the desired state of Script
             properties:
+              artifact:
+                description: Artifact optionally selects a digest-pinned prebuilt
+                  Worker bundle.
+                properties:
+                  pullSecretRef:
+                    description: |-
+                      PullSecretRef selects a kubernetes.io/dockerconfigjson Secret. Namespaced
+                      resources can only use their own namespace. Cluster resources must specify it.
+                    properties:
+                      name:
+                        description: Name identifies the Secret.
+                        minLength: 1
+                        type: string
+                      namespace:
+                        description: Namespace defaults to the managed resource's
+                          namespace.
+                        type: string
+                    required:
+                    - name
+                    type: object
+                  ref:
+                    description: Ref is an OCI manifest reference pinned by SHA-256
+                      digest, without a URL scheme.
+                    pattern: ^[^[:space:]@]+@sha256:[a-f0-9]{64}$
+                    type: string
+                required:
+                - ref
+                type: object
               forProvider:
                 properties:
+                  accessApplicationRef:
+                    description: Reference to a TrustAccessApplication in zero to
+                      populate scriptName.
+                    properties:
+                      name:
+                        description: Name of the referenced object.
+                        type: string
+                      namespace:
+                        description: Namespace of the referenced object
+                        type: string
+                      policy:
+                        description: Policies for referencing.
+                        properties:
+                          resolution:
+                            default: Required
+                            description: |-
+                              Resolution specifies whether resolution of this reference is required.
+                              The default is 'Required', which means the reconcile will fail if the
+                              reference cannot be resolved. 'Optional' means this reference will be
+                              a no-op if it cannot be resolved.
+                            enum:
+                            - Required
+                            - Optional
+                            type: string
+                          resolve:
+                            description: |-
+                              Resolve specifies when this reference should be resolved. The default
+                              is 'IfNotPresent', which will attempt to resolve the reference only when
+                              the corresponding field is not present. Use 'Always' to resolve the
+                              reference on every reconcile.
+                            enum:
+                            - Always
+                            - IfNotPresent
+                            type: string
+                        type: object
+                    required:
+                    - name
+                    type: object
+                  accessApplicationSelector:
+                    description: Selector for a TrustAccessApplication in zero to
+                      populate scriptName.
+                    properties:
+                      matchControllerRef:
+                        description: |-
+                          MatchControllerRef ensures an object with the same controller reference
+                          as the selecting object is selected.
+                        type: boolean
+                      matchLabels:
+                        additionalProperties:
+                          type: string
+                        description: MatchLabels ensures an object with matching labels
+                          is selected.
+                        type: object
+                      namespace:
+                        description: Namespace for the selector
+                        type: string
+                      policy:
+                        description: Policies for selection.
+                        properties:
+                          resolution:
+                            default: Required
+                            description: |-
+                              Resolution specifies whether resolution of this reference is required.
+                              The default is 'Required', which means the reconcile will fail if the
+                              reference cannot be resolved. 'Optional' means this reference will be
+                              a no-op if it cannot be resolved.
+                            enum:
+                            - Required
+                            - Optional
+                            type: string
+                          resolve:
+                            description: |-
+                              Resolve specifies when this reference should be resolved. The default
+                              is 'IfNotPresent', which will attempt to resolve the reference only when
+                              the corresponding field is not present. Use 'Always' to resolve the
+                              reference on every reconcile.
+                            enum:
+                            - Always
+                            - IfNotPresent
+                            type: string
+                        type: object
+                    type: object
                   accountId:
                     description: |-
                       (String) Identifier.
@@ -312,16 +422,27 @@ spec:
                             nested schema)
                           properties:
                             params:
-                              description: |-
-                                (List of String) Pass information from the Dispatch Worker to the Outbound Worker through the parameters.
-                                Pass information from the Dispatch Worker to the Outbound Worker through the parameters.
+                              description: (Attributes List) Pass information from
+                                the Dispatch Worker to the Outbound Worker through
+                                the parameters. (see below for nested schema)
                               items:
-                                type: string
+                                properties:
+                                  name:
+                                    description: |-
+                                      (String) A JavaScript variable name for the binding.
+                                      Name of the parameter.
+                                    type: string
+                                type: object
                               type: array
                             worker:
                               description: (Attributes) Outbound worker. (see below
                                 for nested schema)
                               properties:
+                                entrypoint:
+                                  description: |-
+                                    (String) Entrypoint to invoke on the target Worker.
+                                    Entrypoint to invoke on the outbound worker.
+                                  type: string
                                 environment:
                                   description: |-
                                     (String) The environment of the script_name to bind to.
@@ -387,6 +508,170 @@ spec:
                             (String) Identifier of the VPC service to bind to.
                             Identifier of the VPC service to bind to.
                           type: string
+                        serviceIdRef:
+                          description: Reference to a DirectoryService in connectivity
+                            to populate serviceId.
+                          properties:
+                            name:
+                              description: Name of the referenced object.
+                              type: string
+                            namespace:
+                              description: Namespace of the referenced object
+                              type: string
+                            policy:
+                              description: Policies for referencing.
+                              properties:
+                                resolution:
+                                  default: Required
+                                  description: |-
+                                    Resolution specifies whether resolution of this reference is required.
+                                    The default is 'Required', which means the reconcile will fail if the
+                                    reference cannot be resolved. 'Optional' means this reference will be
+                                    a no-op if it cannot be resolved.
+                                  enum:
+                                  - Required
+                                  - Optional
+                                  type: string
+                                resolve:
+                                  description: |-
+                                    Resolve specifies when this reference should be resolved. The default
+                                    is 'IfNotPresent', which will attempt to resolve the reference only when
+                                    the corresponding field is not present. Use 'Always' to resolve the
+                                    reference on every reconcile.
+                                  enum:
+                                  - Always
+                                  - IfNotPresent
+                                  type: string
+                              type: object
+                          required:
+                          - name
+                          type: object
+                        serviceIdSelector:
+                          description: Selector for a DirectoryService in connectivity
+                            to populate serviceId.
+                          properties:
+                            matchControllerRef:
+                              description: |-
+                                MatchControllerRef ensures an object with the same controller reference
+                                as the selecting object is selected.
+                              type: boolean
+                            matchLabels:
+                              additionalProperties:
+                                type: string
+                              description: MatchLabels ensures an object with matching
+                                labels is selected.
+                              type: object
+                            namespace:
+                              description: Namespace for the selector
+                              type: string
+                            policy:
+                              description: Policies for selection.
+                              properties:
+                                resolution:
+                                  default: Required
+                                  description: |-
+                                    Resolution specifies whether resolution of this reference is required.
+                                    The default is 'Required', which means the reconcile will fail if the
+                                    reference cannot be resolved. 'Optional' means this reference will be
+                                    a no-op if it cannot be resolved.
+                                  enum:
+                                  - Required
+                                  - Optional
+                                  type: string
+                                resolve:
+                                  description: |-
+                                    Resolve specifies when this reference should be resolved. The default
+                                    is 'IfNotPresent', which will attempt to resolve the reference only when
+                                    the corresponding field is not present. Use 'Always' to resolve the
+                                    reference on every reconcile.
+                                  enum:
+                                  - Always
+                                  - IfNotPresent
+                                  type: string
+                              type: object
+                          type: object
+                        serviceRef:
+                          description: Reference to a Script in workers to populate
+                            service.
+                          properties:
+                            name:
+                              description: Name of the referenced object.
+                              type: string
+                            namespace:
+                              description: Namespace of the referenced object
+                              type: string
+                            policy:
+                              description: Policies for referencing.
+                              properties:
+                                resolution:
+                                  default: Required
+                                  description: |-
+                                    Resolution specifies whether resolution of this reference is required.
+                                    The default is 'Required', which means the reconcile will fail if the
+                                    reference cannot be resolved. 'Optional' means this reference will be
+                                    a no-op if it cannot be resolved.
+                                  enum:
+                                  - Required
+                                  - Optional
+                                  type: string
+                                resolve:
+                                  description: |-
+                                    Resolve specifies when this reference should be resolved. The default
+                                    is 'IfNotPresent', which will attempt to resolve the reference only when
+                                    the corresponding field is not present. Use 'Always' to resolve the
+                                    reference on every reconcile.
+                                  enum:
+                                  - Always
+                                  - IfNotPresent
+                                  type: string
+                              type: object
+                          required:
+                          - name
+                          type: object
+                        serviceSelector:
+                          description: Selector for a Script in workers to populate
+                            service.
+                          properties:
+                            matchControllerRef:
+                              description: |-
+                                MatchControllerRef ensures an object with the same controller reference
+                                as the selecting object is selected.
+                              type: boolean
+                            matchLabels:
+                              additionalProperties:
+                                type: string
+                              description: MatchLabels ensures an object with matching
+                                labels is selected.
+                              type: object
+                            namespace:
+                              description: Namespace for the selector
+                              type: string
+                            policy:
+                              description: Policies for selection.
+                              properties:
+                                resolution:
+                                  default: Required
+                                  description: |-
+                                    Resolution specifies whether resolution of this reference is required.
+                                    The default is 'Required', which means the reconcile will fail if the
+                                    reference cannot be resolved. 'Optional' means this reference will be
+                                    a no-op if it cannot be resolved.
+                                  enum:
+                                  - Required
+                                  - Optional
+                                  type: string
+                                resolve:
+                                  description: |-
+                                    Resolve specifies when this reference should be resolved. The default
+                                    is 'IfNotPresent', which will attempt to resolve the reference only when
+                                    the corresponding field is not present. Use 'Always' to resolve the
+                                    reference on every reconcile.
+                                  enum:
+                                  - Always
+                                  - IfNotPresent
+                                  type: string
+                              type: object
+                          type: object
                         simple:
                           description: (Attributes) A simple rate limit. (see below
                             for nested schema)
@@ -439,9 +724,9 @@ spec:
                         type:
                           description: |-
                             (String) The kind of resource that the binding provides.
-                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network".
+                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network", "worker_loader".
                             The kind of resource that the binding provides.
-                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network".
+                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network", "worker_loader".
                           type: string
                         usages:
                           description: |-
@@ -511,8 +796,7 @@ spec:
                         type: number
                       mode:
                         description: |-
-                          (String) Apply Durable Object code updates immediately.
-                          Available values: "immediate", "deferred".
+                          (String) Placement mode. "smart" enables Smart Placement. "targeted" runs the Worker near the one entry in target, which is then required. Available values: "smart", "targeted".
                           Apply Durable Object code updates immediately.
                           Available values: "immediate", "deferred".
                         type: string
@@ -567,7 +851,7 @@ spec:
                         type:
                           description: |-
                             (String) The kind of resource that the binding provides.
-                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network".
+                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network", "worker_loader".
                             The kind of entrypoint. A `type: worker` entry overrides the top-level `cache_options` for this specific entrypoint.
                           type: string
                       type: object
@@ -773,6 +1057,26 @@ spec:
                     description: (Attributes) Observability settings for the Worker.
                       (see below for nested schema)
                     properties:
+                      agents:
+                        description: (Attributes) Agents observability settings for
+                          the Worker. (see below for nested schema)
+                        properties:
+                          enabled:
+                            description: |-
+                              (Boolean) Whether caching is enabled for this Worker.
+                              Whether Agents observability is enabled for the Worker.
+                            type: boolean
+                          headSamplingRate:
+                            description: |-
+                              (Number) The sampling rate for incoming requests. From 0 to 1 (1 = 100%, 0.1 = 10%). Default is 1.
+                              The sampling rate for Agents observability. From 0 to 1 (1 = 100%, 0.1 = 10%). Defaults to the root head_sampling_rate.
+                            type: number
+                          persist:
+                            description: |-
+                              (Boolean) Whether Agents observability data is persisted for the Worker.
+                              Whether Agents observability data is persisted for the Worker.
+                            type: boolean
+                        type: object
                       enabled:
                         description: |-
                           (Boolean) Whether caching is enabled for this Worker.
@@ -821,10 +1125,15 @@ spec:
                             type: boolean
                           persist:
                             description: |-
-                              (Boolean) Whether log persistence is enabled for the Worker.
+                              (Boolean) Whether Agents observability data is persisted for the Worker.
                               Whether log persistence is enabled for the Worker.
                             type: boolean
                         type: object
+                      redactQueryString:
+                        description: |-
+                          (Boolean) Whether query strings are removed from request URLs in logs and traces.
+                          Whether query strings are removed from request URLs in logs and traces.
+                        type: boolean
                       traces:
                         description: (Attributes) Trace settings for the Worker. (see
                           below for nested schema)
@@ -848,7 +1157,7 @@ spec:
                             type: number
                           persist:
                             description: |-
-                              (Boolean) Whether log persistence is enabled for the Worker.
+                              (Boolean) Whether Agents observability data is persisted for the Worker.
                               Whether trace persistence is enabled for the Worker.
                             type: boolean
                           propagationPolicy:
@@ -884,19 +1193,53 @@ spec:
                       type: object
                     type: array
                   placement:
-                    description: (Attributes) Configuration for Smart Placement. Specify
-                      mode='smart' for Smart Placement, or one of region/hostname/host.
+                    description: level region, hostname and host are not supported.
                       (see below for nested schema)
                     properties:
+                      host:
+                        description: |-
+                          (String) Not supported: setting it fails validation. Use mode 'targeted' and target [{host: "db.example.com:5432"}] instead.
+                          Not supported: setting it fails validation. Use mode='targeted' and target = [{ host = "db.example.com:5432" }] instead.
+                        type: string
+                      hostname:
+                        description: |-
+                          (String) Not supported: setting it fails validation. Use mode 'targeted' and target [{hostname: "api.example.com"}] instead.
+                          Not supported: setting it fails validation. Use mode='targeted' and target = [{ hostname = "api.example.com" }] instead.
+                        type: string
                       mode:
                         description: |-
-                          (String) Apply Durable Object code updates immediately.
-                          Available values: "immediate", "deferred".
-                          Enables [Smart Placement](https://developers.cloudflare.com/workers/configuration/smart-placement).
-
-                          Targeted placement mode.
+                          (String) Placement mode. "smart" enables Smart Placement. "targeted" runs the Worker near the one entry in target, which is then required. Available values: "smart", "targeted".
+                          Placement mode. "smart" enables [Smart Placement](https://developers.cloudflare.com/workers/configuration/smart-placement). "targeted" runs the Worker near the one entry in target, which is required.
                           Available values: "smart", "targeted".
                         type: string
+                      region:
+                        description: |-
+                          east-2"}] instead.
+                          Not supported: setting it fails validation. Use mode='targeted' and target = [{ region = "aws:us-east-1" }] instead.
+                        type: string
+                      target:
+                        description: (Attributes List) Array of placement targets
+                          (currently limited to single target). Requires mode='targeted'.
+                          (see below for nested schema)
+                        items:
+                          properties:
+                            host:
+                              description: |-
+                                (String) TCP host:port for targeted placement.
+                                TCP host:port for targeted placement.
+                              type: string
+                            hostname:
+                              description: |-
+                                (String) HTTP hostname for targeted placement.
+                                HTTP hostname for targeted placement.
+                              type: string
+                            region:
+                              description: |-
+                                east-2".
+                                Cloud region in format 'provider:region'.
+                              type: string
+                          type: object
+                        type: array
                     type: object
                   scriptName:
                     description: |-
@@ -946,6 +1289,88 @@ spec:
                   for example because of an external controller is managing them, like an
                   autoscaler.
                 properties:
+                  accessApplicationRef:
+                    description: Reference to a TrustAccessApplication in zero to
+                      populate scriptName.
+                    properties:
+                      name:
+                        description: Name of the referenced object.
+                        type: string
+                      namespace:
+                        description: Namespace of the referenced object
+                        type: string
+                      policy:
+                        description: Policies for referencing.
+                        properties:
+                          resolution:
+                            default: Required
+                            description: |-
+                              Resolution specifies whether resolution of this reference is required.
+                              The default is 'Required', which means the reconcile will fail if the
+                              reference cannot be resolved. 'Optional' means this reference will be
+                              a no-op if it cannot be resolved.
+                            enum:
+                            - Required
+                            - Optional
+                            type: string
+                          resolve:
+                            description: |-
+                              Resolve specifies when this reference should be resolved. The default
+                              is 'IfNotPresent', which will attempt to resolve the reference only when
+                              the corresponding field is not present. Use 'Always' to resolve the
+                              reference on every reconcile.
+                            enum:
+                            - Always
+                            - IfNotPresent
+                            type: string
+                        type: object
+                    required:
+                    - name
+                    type: object
+                  accessApplicationSelector:
+                    description: Selector for a TrustAccessApplication in zero to
+                      populate scriptName.
+                    properties:
+                      matchControllerRef:
+                        description: |-
+                          MatchControllerRef ensures an object with the same controller reference
+                          as the selecting object is selected.
+                        type: boolean
+                      matchLabels:
+                        additionalProperties:
+                          type: string
+                        description: MatchLabels ensures an object with matching labels
+                          is selected.
+                        type: object
+                      namespace:
+                        description: Namespace for the selector
+                        type: string
+                      policy:
+                        description: Policies for selection.
+                        properties:
+                          resolution:
+                            default: Required
+                            description: |-
+                              Resolution specifies whether resolution of this reference is required.
+                              The default is 'Required', which means the reconcile will fail if the
+                              reference cannot be resolved. 'Optional' means this reference will be
+                              a no-op if it cannot be resolved.
+                            enum:
+                            - Required
+                            - Optional
+                            type: string
+                          resolve:
+                            description: |-
+                              Resolve specifies when this reference should be resolved. The default
+                              is 'IfNotPresent', which will attempt to resolve the reference only when
+                              the corresponding field is not present. Use 'Always' to resolve the
+                              reference on every reconcile.
+                            enum:
+                            - Always
+                            - IfNotPresent
+                            type: string
+                        type: object
+                    type: object
                   accountId:
                     description: |-
                       (String) Identifier.
@@ -1197,16 +1622,27 @@ spec:
                             nested schema)
                           properties:
                             params:
-                              description: |-
-                                (List of String) Pass information from the Dispatch Worker to the Outbound Worker through the parameters.
-                                Pass information from the Dispatch Worker to the Outbound Worker through the parameters.
+                              description: (Attributes List) Pass information from
+                                the Dispatch Worker to the Outbound Worker through
+                                the parameters. (see below for nested schema)
                               items:
-                                type: string
+                                properties:
+                                  name:
+                                    description: |-
+                                      (String) A JavaScript variable name for the binding.
+                                      Name of the parameter.
+                                    type: string
+                                type: object
                               type: array
                             worker:
                               description: (Attributes) Outbound worker. (see below
                                 for nested schema)
                               properties:
+                                entrypoint:
+                                  description: |-
+                                    (String) Entrypoint to invoke on the target Worker.
+                                    Entrypoint to invoke on the outbound worker.
+                                  type: string
                                 environment:
                                   description: |-
                                     (String) The environment of the script_name to bind to.
@@ -1272,6 +1708,170 @@ spec:
                             (String) Identifier of the VPC service to bind to.
                             Identifier of the VPC service to bind to.
                           type: string
+                        serviceIdRef:
+                          description: Reference to a DirectoryService in connectivity
+                            to populate serviceId.
+                          properties:
+                            name:
+                              description: Name of the referenced object.
+                              type: string
+                            namespace:
+                              description: Namespace of the referenced object
+                              type: string
+                            policy:
+                              description: Policies for referencing.
+                              properties:
+                                resolution:
+                                  default: Required
+                                  description: |-
+                                    Resolution specifies whether resolution of this reference is required.
+                                    The default is 'Required', which means the reconcile will fail if the
+                                    reference cannot be resolved. 'Optional' means this reference will be
+                                    a no-op if it cannot be resolved.
+                                  enum:
+                                  - Required
+                                  - Optional
+                                  type: string
+                                resolve:
+                                  description: |-
+                                    Resolve specifies when this reference should be resolved. The default
+                                    is 'IfNotPresent', which will attempt to resolve the reference only when
+                                    the corresponding field is not present. Use 'Always' to resolve the
+                                    reference on every reconcile.
+                                  enum:
+                                  - Always
+                                  - IfNotPresent
+                                  type: string
+                              type: object
+                          required:
+                          - name
+                          type: object
+                        serviceIdSelector:
+                          description: Selector for a DirectoryService in connectivity
+                            to populate serviceId.
+                          properties:
+                            matchControllerRef:
+                              description: |-
+                                MatchControllerRef ensures an object with the same controller reference
+                                as the selecting object is selected.
+                              type: boolean
+                            matchLabels:
+                              additionalProperties:
+                                type: string
+                              description: MatchLabels ensures an object with matching
+                                labels is selected.
+                              type: object
+                            namespace:
+                              description: Namespace for the selector
+                              type: string
+                            policy:
+                              description: Policies for selection.
+                              properties:
+                                resolution:
+                                  default: Required
+                                  description: |-
+                                    Resolution specifies whether resolution of this reference is required.
+                                    The default is 'Required', which means the reconcile will fail if the
+                                    reference cannot be resolved. 'Optional' means this reference will be
+                                    a no-op if it cannot be resolved.
+                                  enum:
+                                  - Required
+                                  - Optional
+                                  type: string
+                                resolve:
+                                  description: |-
+                                    Resolve specifies when this reference should be resolved. The default
+                                    is 'IfNotPresent', which will attempt to resolve the reference only when
+                                    the corresponding field is not present. Use 'Always' to resolve the
+                                    reference on every reconcile.
+                                  enum:
+                                  - Always
+                                  - IfNotPresent
+                                  type: string
+                              type: object
+                          type: object
+                        serviceRef:
+                          description: Reference to a Script in workers to populate
+                            service.
+                          properties:
+                            name:
+                              description: Name of the referenced object.
+                              type: string
+                            namespace:
+                              description: Namespace of the referenced object
+                              type: string
+                            policy:
+                              description: Policies for referencing.
+                              properties:
+                                resolution:
+                                  default: Required
+                                  description: |-
+                                    Resolution specifies whether resolution of this reference is required.
+                                    The default is 'Required', which means the reconcile will fail if the
+                                    reference cannot be resolved. 'Optional' means this reference will be
+                                    a no-op if it cannot be resolved.
+                                  enum:
+                                  - Required
+                                  - Optional
+                                  type: string
+                                resolve:
+                                  description: |-
+                                    Resolve specifies when this reference should be resolved. The default
+                                    is 'IfNotPresent', which will attempt to resolve the reference only when
+                                    the corresponding field is not present. Use 'Always' to resolve the
+                                    reference on every reconcile.
+                                  enum:
+                                  - Always
+                                  - IfNotPresent
+                                  type: string
+                              type: object
+                          required:
+                          - name
+                          type: object
+                        serviceSelector:
+                          description: Selector for a Script in workers to populate
+                            service.
+                          properties:
+                            matchControllerRef:
+                              description: |-
+                                MatchControllerRef ensures an object with the same controller reference
+                                as the selecting object is selected.
+                              type: boolean
+                            matchLabels:
+                              additionalProperties:
+                                type: string
+                              description: MatchLabels ensures an object with matching
+                                labels is selected.
+                              type: object
+                            namespace:
+                              description: Namespace for the selector
+                              type: string
+                            policy:
+                              description: Policies for selection.
+                              properties:
+                                resolution:
+                                  default: Required
+                                  description: |-
+                                    Resolution specifies whether resolution of this reference is required.
+                                    The default is 'Required', which means the reconcile will fail if the
+                                    reference cannot be resolved. 'Optional' means this reference will be
+                                    a no-op if it cannot be resolved.
+                                  enum:
+                                  - Required
+                                  - Optional
+                                  type: string
+                                resolve:
+                                  description: |-
+                                    Resolve specifies when this reference should be resolved. The default
+                                    is 'IfNotPresent', which will attempt to resolve the reference only when
+                                    the corresponding field is not present. Use 'Always' to resolve the
+                                    reference on every reconcile.
+                                  enum:
+                                  - Always
+                                  - IfNotPresent
+                                  type: string
+                              type: object
+                          type: object
                         simple:
                           description: (Attributes) A simple rate limit. (see below
                             for nested schema)
@@ -1324,9 +1924,9 @@ spec:
                         type:
                           description: |-
                             (String) The kind of resource that the binding provides.
-                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network".
+                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network", "worker_loader".
                             The kind of resource that the binding provides.
-                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network".
+                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network", "worker_loader".
                           type: string
                         usages:
                           description: |-
@@ -1396,8 +1996,7 @@ spec:
                         type: number
                       mode:
                         description: |-
-                          (String) Apply Durable Object code updates immediately.
-                          Available values: "immediate", "deferred".
+                          (String) Placement mode. "smart" enables Smart Placement. "targeted" runs the Worker near the one entry in target, which is then required. Available values: "smart", "targeted".
                           Apply Durable Object code updates immediately.
                           Available values: "immediate", "deferred".
                         type: string
@@ -1452,7 +2051,7 @@ spec:
                         type:
                           description: |-
                             (String) The kind of resource that the binding provides.
-                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network".
+                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network", "worker_loader".
                             The kind of entrypoint. A `type: worker` entry overrides the top-level `cache_options` for this specific entrypoint.
                           type: string
                       type: object
@@ -1658,6 +2257,26 @@ spec:
                     description: (Attributes) Observability settings for the Worker.
                       (see below for nested schema)
                     properties:
+                      agents:
+                        description: (Attributes) Agents observability settings for
+                          the Worker. (see below for nested schema)
+                        properties:
+                          enabled:
+                            description: |-
+                              (Boolean) Whether caching is enabled for this Worker.
+                              Whether Agents observability is enabled for the Worker.
+                            type: boolean
+                          headSamplingRate:
+                            description: |-
+                              (Number) The sampling rate for incoming requests. From 0 to 1 (1 = 100%, 0.1 = 10%). Default is 1.
+                              The sampling rate for Agents observability. From 0 to 1 (1 = 100%, 0.1 = 10%). Defaults to the root head_sampling_rate.
+                            type: number
+                          persist:
+                            description: |-
+                              (Boolean) Whether Agents observability data is persisted for the Worker.
+                              Whether Agents observability data is persisted for the Worker.
+                            type: boolean
+                        type: object
                       enabled:
                         description: |-
                           (Boolean) Whether caching is enabled for this Worker.
@@ -1706,10 +2325,15 @@ spec:
                             type: boolean
                           persist:
                             description: |-
-                              (Boolean) Whether log persistence is enabled for the Worker.
+                              (Boolean) Whether Agents observability data is persisted for the Worker.
                               Whether log persistence is enabled for the Worker.
                             type: boolean
                         type: object
+                      redactQueryString:
+                        description: |-
+                          (Boolean) Whether query strings are removed from request URLs in logs and traces.
+                          Whether query strings are removed from request URLs in logs and traces.
+                        type: boolean
                       traces:
                         description: (Attributes) Trace settings for the Worker. (see
                           below for nested schema)
@@ -1733,7 +2357,7 @@ spec:
                             type: number
                           persist:
                             description: |-
-                              (Boolean) Whether log persistence is enabled for the Worker.
+                              (Boolean) Whether Agents observability data is persisted for the Worker.
                               Whether trace persistence is enabled for the Worker.
                             type: boolean
                           propagationPolicy:
@@ -1769,19 +2393,53 @@ spec:
                       type: object
                     type: array
                   placement:
-                    description: (Attributes) Configuration for Smart Placement. Specify
-                      mode='smart' for Smart Placement, or one of region/hostname/host.
+                    description: level region, hostname and host are not supported.
                       (see below for nested schema)
                     properties:
+                      host:
+                        description: |-
+                          (String) Not supported: setting it fails validation. Use mode 'targeted' and target [{host: "db.example.com:5432"}] instead.
+                          Not supported: setting it fails validation. Use mode='targeted' and target = [{ host = "db.example.com:5432" }] instead.
+                        type: string
+                      hostname:
+                        description: |-
+                          (String) Not supported: setting it fails validation. Use mode 'targeted' and target [{hostname: "api.example.com"}] instead.
+                          Not supported: setting it fails validation. Use mode='targeted' and target = [{ hostname = "api.example.com" }] instead.
+                        type: string
                       mode:
                         description: |-
-                          (String) Apply Durable Object code updates immediately.
-                          Available values: "immediate", "deferred".
-                          Enables [Smart Placement](https://developers.cloudflare.com/workers/configuration/smart-placement).
-
-                          Targeted placement mode.
+                          (String) Placement mode. "smart" enables Smart Placement. "targeted" runs the Worker near the one entry in target, which is then required. Available values: "smart", "targeted".
+                          Placement mode. "smart" enables [Smart Placement](https://developers.cloudflare.com/workers/configuration/smart-placement). "targeted" runs the Worker near the one entry in target, which is required.
                           Available values: "smart", "targeted".
                         type: string
+                      region:
+                        description: |-
+                          east-2"}] instead.
+                          Not supported: setting it fails validation. Use mode='targeted' and target = [{ region = "aws:us-east-1" }] instead.
+                        type: string
+                      target:
+                        description: (Attributes List) Array of placement targets
+                          (currently limited to single target). Requires mode='targeted'.
+                          (see below for nested schema)
+                        items:
+                          properties:
+                            host:
+                              description: |-
+                                (String) TCP host:port for targeted placement.
+                                TCP host:port for targeted placement.
+                              type: string
+                            hostname:
+                              description: |-
+                                (String) HTTP hostname for targeted placement.
+                                HTTP hostname for targeted placement.
+                              type: string
+                            region:
+                              description: |-
+                                east-2".
+                                Cloud region in format 'provider:region'.
+                              type: string
+                          type: object
+                        type: array
                     type: object
                   scriptName:
                     description: |-
@@ -1881,10 +2539,6 @@ spec:
               rule: '!(''*'' in self.managementPolicies || ''Create'' in self.managementPolicies
                 || ''Update'' in self.managementPolicies) || has(self.forProvider.accountId)
                 || (has(self.initProvider) && has(self.initProvider.accountId))'
-            - message: spec.forProvider.scriptName is a required parameter
-              rule: '!(''*'' in self.managementPolicies || ''Create'' in self.managementPolicies
-                || ''Update'' in self.managementPolicies) || has(self.forProvider.scriptName)
-                || (has(self.initProvider) && has(self.initProvider.scriptName))'
           status:
             description: ScriptStatus defines the observed state of Script.
             properties:
@@ -2109,16 +2763,27 @@ spec:
                             nested schema)
                           properties:
                             params:
-                              description: |-
-                                (List of String) Pass information from the Dispatch Worker to the Outbound Worker through the parameters.
-                                Pass information from the Dispatch Worker to the Outbound Worker through the parameters.
+                              description: (Attributes List) Pass information from
+                                the Dispatch Worker to the Outbound Worker through
+                                the parameters. (see below for nested schema)
                               items:
-                                type: string
+                                properties:
+                                  name:
+                                    description: |-
+                                      (String) A JavaScript variable name for the binding.
+                                      Name of the parameter.
+                                    type: string
+                                type: object
                               type: array
                             worker:
                               description: (Attributes) Outbound worker. (see below
                                 for nested schema)
                               properties:
+                                entrypoint:
+                                  description: |-
+                                    (String) Entrypoint to invoke on the target Worker.
+                                    Entrypoint to invoke on the outbound worker.
+                                  type: string
                                 environment:
                                   description: |-
                                     (String) The environment of the script_name to bind to.
@@ -2222,9 +2887,9 @@ spec:
                         type:
                           description: |-
                             (String) The kind of resource that the binding provides.
-                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network".
+                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network", "worker_loader".
                             The kind of resource that the binding provides.
-                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network".
+                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network", "worker_loader".
                           type: string
                         usages:
                           description: |-
@@ -2294,8 +2959,7 @@ spec:
                         type: number
                       mode:
                         description: |-
-                          (String) Apply Durable Object code updates immediately.
-                          Available values: "immediate", "deferred".
+                          (String) Placement mode. "smart" enables Smart Placement. "targeted" runs the Worker near the one entry in target, which is then required. Available values: "smart", "targeted".
                           Apply Durable Object code updates immediately.
                           Available values: "immediate", "deferred".
                         type: string
@@ -2360,7 +3024,7 @@ spec:
                         type:
                           description: |-
                             (String) The kind of resource that the binding provides.
-                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network".
+                            Available values: "ai", "ai_search", "ai_search_namespace", "messaging", "analytics_engine", "artifacts", "assets", "browser", "d1", "data_blob", "dispatch_namespace", "durable_object_namespace", "hyperdrive", "inherit", "images", "json", "kv_namespace", "media", "mtls_certificate", "plain_text", "pipelines", "k2", "queue", "ratelimit", "r2_bucket", "secret_text", "send_email", "service", "text_blob", "vectorize", "version_metadata", "secrets_store_secret", "flagship", "secret_key", "workflow", "wasm_module", "vpc_service", "vpc_network", "worker_loader".
                             The kind of entrypoint. A `type: worker` entry overrides the top-level `cache_options` for this specific entrypoint.
                           type: string
                       type: object
@@ -2627,6 +3291,26 @@ spec:
                     description: (Attributes) Observability settings for the Worker.
                       (see below for nested schema)
                     properties:
+                      agents:
+                        description: (Attributes) Agents observability settings for
+                          the Worker. (see below for nested schema)
+                        properties:
+                          enabled:
+                            description: |-
+                              (Boolean) Whether caching is enabled for this Worker.
+                              Whether Agents observability is enabled for the Worker.
+                            type: boolean
+                          headSamplingRate:
+                            description: |-
+                              (Number) The sampling rate for incoming requests. From 0 to 1 (1 = 100%, 0.1 = 10%). Default is 1.
+                              The sampling rate for Agents observability. From 0 to 1 (1 = 100%, 0.1 = 10%). Defaults to the root head_sampling_rate.
+                            type: number
+                          persist:
+                            description: |-
+                              (Boolean) Whether Agents observability data is persisted for the Worker.
+                              Whether Agents observability data is persisted for the Worker.
+                            type: boolean
+                        type: object
                       enabled:
                         description: |-
                           (Boolean) Whether caching is enabled for this Worker.
@@ -2675,10 +3359,15 @@ spec:
                             type: boolean
                           persist:
                             description: |-
-                              (Boolean) Whether log persistence is enabled for the Worker.
+                              (Boolean) Whether Agents observability data is persisted for the Worker.
                               Whether log persistence is enabled for the Worker.
                             type: boolean
                         type: object
+                      redactQueryString:
+                        description: |-
+                          (Boolean) Whether query strings are removed from request URLs in logs and traces.
+                          Whether query strings are removed from request URLs in logs and traces.
+                        type: boolean
                       traces:
                         description: (Attributes) Trace settings for the Worker. (see
                           below for nested schema)
@@ -2702,7 +3391,7 @@ spec:
                             type: number
                           persist:
                             description: |-
-                              (Boolean) Whether log persistence is enabled for the Worker.
+                              (Boolean) Whether Agents observability data is persisted for the Worker.
                               Whether trace persistence is enabled for the Worker.
                             type: boolean
                           propagationPolicy:
@@ -2738,19 +3427,18 @@ spec:
                       type: object
                     type: array
                   placement:
-                    description: (Attributes) Configuration for Smart Placement. Specify
-                      mode='smart' for Smart Placement, or one of region/hostname/host.
+                    description: level region, hostname and host are not supported.
                       (see below for nested schema)
                     properties:
                       host:
                         description: |-
-                          (String) TCP host and port for targeted placement.
-                          TCP host and port for targeted placement.
+                          (String) Not supported: setting it fails validation. Use mode 'targeted' and target [{host: "db.example.com:5432"}] instead.
+                          Not supported: setting it fails validation. Use mode='targeted' and target = [{ host = "db.example.com:5432" }] instead.
                         type: string
                       hostname:
                         description: |-
-                          (String) HTTP hostname for targeted placement.
-                          HTTP hostname for targeted placement.
+                          (String) Not supported: setting it fails validation. Use mode 'targeted' and target [{hostname: "api.example.com"}] instead.
+                          Not supported: setting it fails validation. Use mode='targeted' and target = [{ hostname = "api.example.com" }] instead.
                         type: string
                       lastAnalyzedAt:
                         description: |-
@@ -2759,17 +3447,14 @@ spec:
                         type: string
                       mode:
                         description: |-
-                          (String) Apply Durable Object code updates immediately.
-                          Available values: "immediate", "deferred".
-                          Enables [Smart Placement](https://developers.cloudflare.com/workers/configuration/smart-placement).
-
-                          Targeted placement mode.
+                          (String) Placement mode. "smart" enables Smart Placement. "targeted" runs the Worker near the one entry in target, which is then required. Available values: "smart", "targeted".
+                          Placement mode. "smart" enables [Smart Placement](https://developers.cloudflare.com/workers/configuration/smart-placement). "targeted" runs the Worker near the one entry in target, which is required.
                           Available values: "smart", "targeted".
                         type: string
                       region:
                         description: |-
-                          (String) Cloud region for targeted placement in format 'provider:region'.
-                          Cloud region for targeted placement in format 'provider:region'.
+                          east-2"}] instead.
+                          Not supported: setting it fails validation. Use mode='targeted' and target = [{ region = "aws:us-east-1" }] instead.
                         type: string
                       status:
                         description: |-
@@ -2780,13 +3465,13 @@ spec:
                         type: string
                       target:
                         description: (Attributes List) Array of placement targets
-                          (currently limited to single target). (see below for nested
-                          schema)
+                          (currently limited to single target). Requires mode='targeted'.
+                          (see below for nested schema)
                         items:
                           properties:
                             host:
                               description: |-
-                                (String) TCP host and port for targeted placement.
+                                (String) TCP host:port for targeted placement.
                                 TCP host:port for targeted placement.
                               type: string
                             hostname:
@@ -2796,7 +3481,7 @@ spec:
                               type: string
                             region:
                               description: |-
-                                (String) Cloud region for targeted placement in format 'provider:region'.
+                                east-2".
                                 Cloud region in format 'provider:region'.
                               type: string
                           type: object
@@ -2910,6 +3595,10 @@ spec:
                   it can not recover from without human intervention.
                 format: int64
                 type: integer
+              resolvedArtifactDigest:
+                description: ResolvedArtifactDigest identifies the fetched bundle,
+                  not deployment health.
+                type: string
             type: object
         required:
         - spec

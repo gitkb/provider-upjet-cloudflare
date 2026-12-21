@@ -287,6 +287,28 @@ spec:
                             controls. Access will secure the MCP server if accessed through a MCP portal.
                             A MCP server id configured in ai-controls. Access will secure the MCP server if accessed through a MCP portal.
                           type: string
+                        overrides:
+                          description: (Attributes List) Rules that override how Access
+                            handles requests to this destination. Each rule can make
+                            a matching path public, bypassing Access authentication.
+                            Overrides are supported for public destinations and Worker
+                            destinations. (see below for nested schema)
+                          items:
+                            properties:
+                              behavior:
+                                description: |-
+                                  (String) The behavior to apply to matching requests.
+                                  Available value: "public".
+                                  The behavior to apply to matching requests.
+                                  Available value: "public".
+                                type: string
+                              pathPattern:
+                                description: |-
+                                  (String) The request path pattern to match. Wildcards (*) are supported, but each path segment may have at most one wildcard. Unlike the uri in public destinations, override path patterns do not implicitly cover subpaths; to do that, use a wildcard.
+                                  The request path pattern to match. Wildcards (`*`) are supported, but each path segment may have at most one wildcard. Unlike the `uri` in public destinations, override path patterns do not implicitly cover subpaths; to do that, use a wildcard.
+                                type: string
+                            type: object
+                          type: array
                         portRange:
                           description: |-
                             (String) The port range of the destination. Can be a single port or a range of ports. When omitted, all ports will match.
@@ -1080,6 +1102,88 @@ spec:
                                       (String) The ID of a Service Token.
                                       The ID of a Service Token.
                                     type: string
+                                  tokenIdRef:
+                                    description: Reference to a TrustAccessServiceToken
+                                      in zero to populate tokenId.
+                                    properties:
+                                      name:
+                                        description: Name of the referenced object.
+                                        type: string
+                                      namespace:
+                                        description: Namespace of the referenced object
+                                        type: string
+                                      policy:
+                                        description: Policies for referencing.
+                                        properties:
+                                          resolution:
+                                            default: Required
+                                            description: |-
+                                              Resolution specifies whether resolution of this reference is required.
+                                              The default is 'Required', which means the reconcile will fail if the
+                                              reference cannot be resolved. 'Optional' means this reference will be
+                                              a no-op if it cannot be resolved.
+                                            enum:
+                                            - Required
+                                            - Optional
+                                            type: string
+                                          resolve:
+                                            description: |-
+                                              Resolve specifies when this reference should be resolved. The default
+                                              is 'IfNotPresent', which will attempt to resolve the reference only when
+                                              the corresponding field is not present. Use 'Always' to resolve the
+                                              reference on every reconcile.
+                                            enum:
+                                            - Always
+                                            - IfNotPresent
+                                            type: string
+                                        type: object
+                                    required:
+                                    - name
+                                    type: object
+                                  tokenIdSelector:
+                                    description: Selector for a TrustAccessServiceToken
+                                      in zero to populate tokenId.
+                                    properties:
+                                      matchControllerRef:
+                                        description: |-
+                                          MatchControllerRef ensures an object with the same controller reference
+                                          as the selecting object is selected.
+                                        type: boolean
+                                      matchLabels:
+                                        additionalProperties:
+                                          type: string
+                                        description: MatchLabels ensures an object
+                                          with matching labels is selected.
+                                        type: object
+                                      namespace:
+                                        description: Namespace for the selector
+                                        type: string
+                                      policy:
+                                        description: Policies for selection.
+                                        properties:
+                                          resolution:
+                                            default: Required
+                                            description: |-
+                                              Resolution specifies whether resolution of this reference is required.
+                                              The default is 'Required', which means the reconcile will fail if the
+                                              reference cannot be resolved. 'Optional' means this reference will be
+                                              a no-op if it cannot be resolved.
+                                            enum:
+                                            - Required
+                                            - Optional
+                                            type: string
+                                          resolve:
+                                            description: |-
+                                              Resolve specifies when this reference should be resolved. The default
+                                              is 'IfNotPresent', which will attempt to resolve the reference only when
+                                              the corresponding field is not present. Use 'Always' to resolve the
+                                              reference on every reconcile.
+                                            enum:
+                                            - Always
+                                            - IfNotPresent
+                                            type: string
+                                        type: object
+                                    type: object
                                 type: object
                             type: object
                           type: array
@@ -1389,6 +1493,11 @@ spec:
                                 type: object
                             type: object
                           type: array
+                        sessionDuration:
+                          description: |-
+                            (String) The amount of time that tokens issued for this application will be valid. Must be in the format 300ms or 2h45m. Valid time units are: ns, us (or µs), ms, s, m, h. For infrastructure applications, this is the maximum connection duration; connections are terminated once it elapses. Infrastructure durations must use s, m, or h and resolve to whole seconds. Defaults to 24h for supported application types.
+                            The amount of time that tokens issued for the application will be valid. Must be in the format `300ms` or `2h45m`. Valid time units are: ns, us (or µs), ms, s, m, h. Takes precedence over the application's `session_duration`. Only for policies created in the application (with `include`), and not supported by infrastructure applications.
+                          type: string
                       type: object
                     type: array
                   readServiceTokensFromHeader:
@@ -2190,6 +2299,28 @@ spec:
                             controls. Access will secure the MCP server if accessed through a MCP portal.
                             A MCP server id configured in ai-controls. Access will secure the MCP server if accessed through a MCP portal.
                           type: string
+                        overrides:
+                          description: (Attributes List) Rules that override how Access
+                            handles requests to this destination. Each rule can make
+                            a matching path public, bypassing Access authentication.
+                            Overrides are supported for public destinations and Worker
+                            destinations. (see below for nested schema)
+                          items:
+                            properties:
+                              behavior:
+                                description: |-
+                                  (String) The behavior to apply to matching requests.
+                                  Available value: "public".
+                                  The behavior to apply to matching requests.
+                                  Available value: "public".
+                                type: string
+                              pathPattern:
+                                description: |-
+                                  (String) The request path pattern to match. Wildcards (*) are supported, but each path segment may have at most one wildcard. Unlike the uri in public destinations, override path patterns do not implicitly cover subpaths; to do that, use a wildcard.
+                                  The request path pattern to match. Wildcards (`*`) are supported, but each path segment may have at most one wildcard. Unlike the `uri` in public destinations, override path patterns do not implicitly cover subpaths; to do that, use a wildcard.
+                                type: string
+                            type: object
+                          type: array
                         portRange:
                           description: |-
                             (String) The port range of the destination. Can be a single port or a range of ports. When omitted, all ports will match.
@@ -2983,6 +3114,88 @@ spec:
                                       (String) The ID of a Service Token.
                                       The ID of a Service Token.
                                     type: string
+                                  tokenIdRef:
+                                    description: Reference to a TrustAccessServiceToken
+                                      in zero to populate tokenId.
+                                    properties:
+                                      name:
+                                        description: Name of the referenced object.
+                                        type: string
+                                      namespace:
+                                        description: Namespace of the referenced object
+                                        type: string
+                                      policy:
+                                        description: Policies for referencing.
+                                        properties:
+                                          resolution:
+                                            default: Required
+                                            description: |-
+                                              Resolution specifies whether resolution of this reference is required.
+                                              The default is 'Required', which means the reconcile will fail if the
+                                              reference cannot be resolved. 'Optional' means this reference will be
+                                              a no-op if it cannot be resolved.
+                                            enum:
+                                            - Required
+                                            - Optional
+                                            type: string
+                                          resolve:
+                                            description: |-
+                                              Resolve specifies when this reference should be resolved. The default
+                                              is 'IfNotPresent', which will attempt to resolve the reference only when
+                                              the corresponding field is not present. Use 'Always' to resolve the
+                                              reference on every reconcile.
+                                            enum:
+                                            - Always
+                                            - IfNotPresent
+                                            type: string
+                                        type: object
+                                    required:
+                                    - name
+                                    type: object
+                                  tokenIdSelector:
+                                    description: Selector for a TrustAccessServiceToken
+                                      in zero to populate tokenId.
+                                    properties:
+                                      matchControllerRef:
+                                        description: |-
+                                          MatchControllerRef ensures an object with the same controller reference
+                                          as the selecting object is selected.
+                                        type: boolean
+                                      matchLabels:
+                                        additionalProperties:
+                                          type: string
+                                        description: MatchLabels ensures an object
+                                          with matching labels is selected.
+                                        type: object
+                                      namespace:
+                                        description: Namespace for the selector
+                                        type: string
+                                      policy:
+                                        description: Policies for selection.
+                                        properties:
+                                          resolution:
+                                            default: Required
+                                            description: |-
+                                              Resolution specifies whether resolution of this reference is required.
+                                              The default is 'Required', which means the reconcile will fail if the
+                                              reference cannot be resolved. 'Optional' means this reference will be
+                                              a no-op if it cannot be resolved.
+                                            enum:
+                                            - Required
+                                            - Optional
+                                            type: string
+                                          resolve:
+                                            description: |-
+                                              Resolve specifies when this reference should be resolved. The default
+                                              is 'IfNotPresent', which will attempt to resolve the reference only when
+                                              the corresponding field is not present. Use 'Always' to resolve the
+                                              reference on every reconcile.
+                                            enum:
+                                            - Always
+                                            - IfNotPresent
+                                            type: string
+                                        type: object
+                                    type: object
                                 type: object
                             type: object
                           type: array
@@ -3292,6 +3505,11 @@ spec:
                                 type: object
                             type: object
                           type: array
+                        sessionDuration:
+                          description: |-
+                            (String) The amount of time that tokens issued for this application will be valid. Must be in the format 300ms or 2h45m. Valid time units are: ns, us (or µs), ms, s, m, h. For infrastructure applications, this is the maximum connection duration; connections are terminated once it elapses. Infrastructure durations must use s, m, or h and resolve to whole seconds. Defaults to 24h for supported application types.
+                            The amount of time that tokens issued for the application will be valid. Must be in the format `300ms` or `2h45m`. Valid time units are: ns, us (or µs), ms, s, m, h. Takes precedence over the application's `session_duration`. Only for policies created in the application (with `include`), and not supported by infrastructure applications.
+                          type: string
                       type: object
                     type: array
                   readServiceTokensFromHeader:
@@ -4069,6 +4287,28 @@ spec:
                             controls. Access will secure the MCP server if accessed through a MCP portal.
                             A MCP server id configured in ai-controls. Access will secure the MCP server if accessed through a MCP portal.
                           type: string
+                        overrides:
+                          description: (Attributes List) Rules that override how Access
+                            handles requests to this destination. Each rule can make
+                            a matching path public, bypassing Access authentication.
+                            Overrides are supported for public destinations and Worker
+                            destinations. (see below for nested schema)
+                          items:
+                            properties:
+                              behavior:
+                                description: |-
+                                  (String) The behavior to apply to matching requests.
+                                  Available value: "public".
+                                  The behavior to apply to matching requests.
+                                  Available value: "public".
+                                type: string
+                              pathPattern:
+                                description: |-
+                                  (String) The request path pattern to match. Wildcards (*) are supported, but each path segment may have at most one wildcard. Unlike the uri in public destinations, override path patterns do not implicitly cover subpaths; to do that, use a wildcard.
+                                  The request path pattern to match. Wildcards (`*`) are supported, but each path segment may have at most one wildcard. Unlike the `uri` in public destinations, override path patterns do not implicitly cover subpaths; to do that, use a wildcard.
+                                type: string
+                            type: object
+                          type: array
                         portRange:
                           description: |-
                             (String) The port range of the destination. Can be a single port or a range of ports. When omitted, all ports will match.
@@ -5174,6 +5414,11 @@ spec:
                                 type: object
                             type: object
                           type: array
+                        sessionDuration:
+                          description: |-
+                            (String) The amount of time that tokens issued for this application will be valid. Must be in the format 300ms or 2h45m. Valid time units are: ns, us (or µs), ms, s, m, h. For infrastructure applications, this is the maximum connection duration; connections are terminated once it elapses. Infrastructure durations must use s, m, or h and resolve to whole seconds. Defaults to 24h for supported application types.
+                            The amount of time that tokens issued for the application will be valid. Must be in the format `300ms` or `2h45m`. Valid time units are: ns, us (or µs), ms, s, m, h. Takes precedence over the application's `session_duration`. Only for policies created in the application (with `include`), and not supported by infrastructure applications.
+                          type: string
                       type: object
                     type: array
                   readServiceTokensFromHeader:
